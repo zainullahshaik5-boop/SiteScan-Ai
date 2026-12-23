@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { ArrowRight, ExternalLink, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
+import { AuthFlowError, useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { api, ApiError, isStaticDemoMode, subscribeStaticDemoMode } from '../services/api';
+import { ApiError } from '../services/api';
+import { FIREBASE_CONSOLE_AUTH_URL } from '../services/firebase';
 import { BrandMark, SafeImage } from '../components/ui/Common';
 import { GROUND_VERIFICATION_DISCLAIMER } from '../types/domain';
 
@@ -19,14 +20,13 @@ function resolveSafeRedirect(from: unknown): string {
 }
 
 export function LoginPage() {
-  const { login, register, isAuthenticated } = useAuth();
+  const { login, register, loginWithGoogle, sendPasswordReset, isAuthenticated } = useAuth();
   const { notify } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTarget = resolveSafeRedirect((location.state as { from?: unknown } | null)?.from);
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [allowRegistration, setAllowRegistration] = useState(true);
   const [name, setName] = useState('');
   const [organization, setOrganization] = useState('');
   const [email, setEmail] = useState(() => {
@@ -40,31 +40,30 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberEmail, setRememberEmail] = useState(() => Boolean(email));
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [staticDemo, setStaticDemo] = useState(() => isStaticDemoMode());
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
+  const [errorCode, setErrorCode] = useState<string>('');
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (isAuthenticated) navigate(redirectTarget, { replace: true });
   }, [isAuthenticated, navigate, redirectTarget]);
 
-  useEffect(() => {
-    const unsubscribe = subscribeStaticDemoMode((active) => setStaticDemo(active));
-    void api
-      .authConfig()
-      .then((res) => {
-        setAllowRegistration(res.allowRegistration);
-        setStaticDemo(isStaticDemoMode());
-      })
-      .catch(() => {
-        setAllowRegistration(false);
-        setStaticDemo(isStaticDemoMode());
-      });
-    return unsubscribe;
-  }, []);
+  const clearFeedback = () => {
+    if (error) setError(null);
+    if (errorStatus !== null) setErrorStatus(null);
+    if (errorCode) setErrorCode('');
+    if (resetNotice) setResetNotice(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setErrorStatus(null);
+    setErrorCode('');
+    setResetNotice(null);
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
@@ -98,38 +97,97 @@ export function LoginPage() {
     try {
       if (mode === 'login') {
         await login(trimmedEmail, password);
-        notify(
-          'Welcome back',
-          isStaticDemoMode()
-            ? 'Signed in using local browser Demo Mode (no backend server detected on this host).'
-            : 'Signed in to SiteScan-AI workspace.',
-          'success'
-        );
+        notify('Welcome back', 'Signed in to SiteScan-AI workspace.', 'success');
       } else {
-        await register({ name: name.trim(), email: trimmedEmail, password, organization });
+        const res = await register({
+          name: name.trim(),
+          email: trimmedEmail,
+          password,
+          organization,
+        });
         notify(
           'Account created',
-          isStaticDemoMode()
-            ? 'Account created in local browser Demo Mode (no backend server detected on this host).'
+          res.verificationSent
+            ? 'Verification email sent. Check your inbox to enable cloud saves.'
+            : res.backendFallback
+            ? 'Account created and signed in via SiteScan-AI backend.'
             : 'Welcome to SiteScan-AI.',
           'success'
         );
       }
       navigate(redirectTarget, { replace: true });
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'Unable to authenticate right now. Please try again.'
-      );
+      if (err instanceof AuthFlowError) {
+        setError(err.message);
+        setErrorStatus(err.status);
+        setErrorCode(err.code);
+      } else if (err instanceof ApiError) {
+        setError(err.message);
+        setErrorStatus(err.status);
+      } else {
+        setError('Unable to authenticate right now. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setErrorStatus(null);
+    setErrorCode('');
+    setResetNotice(null);
+    setGoogleLoading(true);
+    try {
+      await loginWithGoogle();
+      notify('Welcome to SiteScan-AI', 'Signed in with Google.', 'success');
+      navigate(redirectTarget, { replace: true });
+    } catch (err) {
+      if (err instanceof AuthFlowError) {
+        setError(err.message);
+        setErrorStatus(err.status);
+        setErrorCode(err.code);
+      } else {
+        setError('Unable to sign in with Google right now.');
+      }
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setError('Enter your email address first to send a password reset link.');
+      return;
+    }
+    setError(null);
+    setErrorCode('');
+    setResetNotice(null);
+    setResetLoading(true);
+    try {
+      await sendPasswordReset(trimmedEmail);
+      setResetNotice('Password reset link sent. Check your inbox and spam folder.');
+    } catch (err) {
+      if (err instanceof AuthFlowError) {
+        setError(err.message);
+        setErrorCode(err.code);
+      } else {
+        setError('Could not send password reset email right now.');
+      }
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const switchToRegisterWithEmail = () => {
+    setMode('register');
+    clearFeedback();
+  };
+
   const fillDemo = (role: 'coordinator' | 'admin') => {
     setMode('login');
-    setError(null);
+    clearFeedback();
     if (role === 'coordinator') {
       setEmail('coordinator@sitescan.demo');
       setPassword('CoordDemo!2026');
@@ -193,9 +251,9 @@ export function LoginPage() {
           </p>
 
           <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#94A3B8]">
-            <span>Pixel-coordinate polygon review</span>
+            <span>Firebase Auth &amp; Firestore</span>
             <span aria-hidden="true">·</span>
-            <span>Transparent Demo Mode labeling</span>
+            <span>Pixel-coordinate polygon review</span>
             <span aria-hidden="true">·</span>
             <span>Human-in-the-loop workflow</span>
           </div>
@@ -213,66 +271,96 @@ export function LoginPage() {
       </motion.div>
 
       {/* Right form column */}
-      <div className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:col-span-5 lg:px-14 surface-secondary">
+      <div className="flex flex-col justify-center px-6 py-10 sm:px-12 lg:col-span-5 lg:px-14 surface-secondary">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
           className="mx-auto w-full max-w-md"
         >
-          <div className="mb-8 lg:hidden">
+          <div className="mb-7 lg:hidden">
             <BrandMark />
           </div>
 
           <h2 className="font-display text-2xl font-semibold tracking-tight text-primary-token">
-            {mode === 'login' ? 'Sign in to workspace' : 'Create coordinator account'}
+            {mode === 'login' ? 'Sign in to workspace' : 'Create your account'}
           </h2>
           <p className="mt-1.5 text-sm text-muted-token">
             {mode === 'login'
-              ? 'Access saved damage assessments, priority zones, and reporting tools.'
-              : 'Register for local coordination access. Admin roles are provisioned separately.'}
+              ? 'Sign in with Google, your registered email account, or a demo role below.'
+              : 'Register with any valid email and an 8+ character password backed by Firebase Authentication.'}
           </p>
 
-          {staticDemo && (
-            <div className="mt-4 rounded-lg border border-[#36D6F5]/30 bg-[#36D6F5]/10 px-3.5 py-2.5 text-xs text-sky-900 dark:text-[#BAE6FD]">
-              Live backend API was not detected on this host. Sign-in uses local browser Demo Mode with the demo accounts below.
-            </div>
-          )}
+          {/* Google Sign-In (works immediately out of the box) */}
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={googleLoading || loading}
+            className="mt-5 flex w-full items-center justify-center gap-2.5 rounded-lg border border-hairline surface-elevated px-4 py-2.5 text-sm font-medium text-primary-token transition-colors hover:border-[#36D6F5]/50 disabled:opacity-60"
+          >
+            {googleLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                />
+              </svg>
+            )}
+            <span>Continue with Google</span>
+          </button>
 
-          {allowRegistration && (
-            <div className="mt-6 flex gap-1 rounded-lg surface-elevated p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError(null);
-                }}
-                className={`flex-1 rounded-md py-2 text-xs font-medium transition-colors ${
-                  mode === 'login'
-                    ? 'surface-card text-primary-token shadow-sm'
-                    : 'text-muted-token hover:text-primary-token'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('register');
-                  setError(null);
-                }}
-                className={`flex-1 rounded-md py-2 text-xs font-medium transition-colors ${
-                  mode === 'register'
-                    ? 'surface-card text-primary-token shadow-sm'
-                    : 'text-muted-token hover:text-primary-token'
-                }`}
-              >
-                Register
-              </button>
-            </div>
-          )}
+          <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-muted-token">
+            <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+            <span>or use email</span>
+            <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+          </div>
 
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+          <div className="flex gap-1 rounded-lg surface-elevated p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                clearFeedback();
+              }}
+              className={`flex-1 rounded-md py-2 text-xs font-medium transition-colors ${
+                mode === 'login'
+                  ? 'surface-card text-primary-token shadow-sm'
+                  : 'text-muted-token hover:text-primary-token'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('register');
+                clearFeedback();
+              }}
+              className={`flex-1 rounded-md py-2 text-xs font-medium transition-colors ${
+                mode === 'register'
+                  ? 'surface-card text-primary-token shadow-sm'
+                  : 'text-muted-token hover:text-primary-token'
+              }`}
+            >
+              Register
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
             {mode === 'register' && (
               <>
                 <div>
@@ -285,7 +373,7 @@ export function LoginPage() {
                     value={name}
                     onChange={(e) => {
                       setName(e.target.value);
-                      if (error) setError(null);
+                      clearFeedback();
                     }}
                     placeholder="Jordan Alvarez"
                     className="w-full rounded-lg border border-hairline surface-canvas px-3.5 py-2.5 text-sm text-primary-token placeholder:text-muted-token focus:border-[#36D6F5] focus:outline-none"
@@ -305,7 +393,7 @@ export function LoginPage() {
                     value={organization}
                     onChange={(e) => {
                       setOrganization(e.target.value);
-                      if (error) setError(null);
+                      clearFeedback();
                     }}
                     placeholder="Regional Relief Coordination"
                     className="w-full rounded-lg border border-hairline surface-canvas px-3.5 py-2.5 text-sm text-primary-token placeholder:text-muted-token focus:border-[#36D6F5] focus:outline-none"
@@ -325,7 +413,7 @@ export function LoginPage() {
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
-                  if (error) setError(null);
+                  clearFeedback();
                 }}
                 placeholder="name@organization.org"
                 className="w-full rounded-lg border border-hairline surface-canvas px-3.5 py-2.5 text-sm text-primary-token placeholder:text-muted-token focus:border-[#36D6F5] focus:outline-none"
@@ -334,12 +422,24 @@ export function LoginPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="password"
-                className="mb-1.5 block text-xs font-medium text-secondary-token"
-              >
-                Password
-              </label>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label
+                  htmlFor="password"
+                  className="block text-xs font-medium text-secondary-token"
+                >
+                  Password
+                </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => void handlePasswordReset()}
+                    disabled={resetLoading}
+                    className="text-[11px] font-medium text-[#0284C7] hover:underline dark:text-[#36D6F5] disabled:opacity-50"
+                  >
+                    {resetLoading ? 'Sending...' : 'Forgot password?'}
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <input
                   id="password"
@@ -348,7 +448,7 @@ export function LoginPage() {
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
-                    if (error) setError(null);
+                    clearFeedback();
                   }}
                   placeholder={mode === 'register' ? 'Minimum 8 characters' : 'Enter your password'}
                   className="w-full rounded-lg border border-hairline surface-canvas px-3.5 py-2.5 pr-10 text-sm text-primary-token placeholder:text-muted-token focus:border-[#36D6F5] focus:outline-none"
@@ -375,8 +475,21 @@ export function LoginPage() {
                 />
                 <span>Remember email</span>
               </label>
-              <span className="text-muted-token">Session stored in memory</span>
+              <span className="text-muted-token">Backed by Firebase Auth</span>
             </div>
+
+            <AnimatePresence>
+              {resetNotice && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  className="rounded-lg border border-[#22C55E]/40 bg-[#22C55E]/10 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-[#86EFAC]"
+                >
+                  {resetNotice}
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <AnimatePresence>
               {error && (
@@ -388,14 +501,38 @@ export function LoginPage() {
                   role="alert"
                   className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-[#FCA5A5]"
                 >
-                  {error}
+                  <p className="font-medium leading-relaxed">{error}</p>
+                  {errorCode === 'auth/operation-not-allowed' && (
+                    <a
+                      href={FIREBASE_CONSOLE_AUTH_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 inline-flex items-center gap-1 font-semibold text-[#0284C7] hover:underline dark:text-[#36D6F5]"
+                    >
+                      <span>Open Firebase Console Authentication Providers</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  {mode === 'login' && errorStatus === 401 && errorCode !== 'auth/operation-not-allowed' && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#EF4444]/20 pt-2 text-[11px] text-secondary-token">
+                      <span>New email? Register first to create your account.</span>
+                      <button
+                        type="button"
+                        onClick={switchToRegisterWithEmail}
+                        className="inline-flex items-center gap-1 font-semibold text-[#0284C7] hover:underline dark:text-[#36D6F5] whitespace-nowrap"
+                      >
+                        <span>Register this email</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </button>
+                    </div>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || googleLoading}
               className="btn-primary flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-60"
             >
               {loading ? (
@@ -413,11 +550,11 @@ export function LoginPage() {
           </form>
 
           {/* Clearly labeled local development demo accounts */}
-          <div className="mt-8 border-t border-hairline pt-6">
+          <div className="mt-7 border-t border-hairline pt-5">
             <p className="text-xs font-medium text-muted-token">
-              Local Demo Accounts (Development Only)
+              Quick Demo Roles (No Sign-Up Required)
             </p>
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => fillDemo('coordinator')}
@@ -439,9 +576,6 @@ export function LoginPage() {
                 </p>
               </button>
             </div>
-            <p className="mt-2.5 text-[11px] text-muted-token">
-              Click either role to prefill credentials, then select Sign In.
-            </p>
           </div>
         </motion.div>
       </div>

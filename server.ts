@@ -54,15 +54,15 @@ function isValidImageRef(url: string): boolean {
 }
 
 const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email(),
   password: z.string().min(1),
 });
 
 const registerSchema = z.object({
-  name: z.string().min(2).max(80),
-  email: z.string().email(),
+  name: z.string().trim().min(2).max(80),
+  email: z.string().trim().email(),
   password: z.string().min(8).max(128),
-  organization: z.string().max(120).optional(),
+  organization: z.string().trim().max(120).optional(),
 });
 
 const predictSchema = z.object({

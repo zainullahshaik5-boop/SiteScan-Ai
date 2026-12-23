@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated SiteScan-AI user profile stored privately per UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private account email address (PII).",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "organization": {
+          "type": "string",
+          "description": "Optional relief or research organization name.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "description": "RBAC role; self-registered users are strictly assigned coordinator.",
+          "enum": ["coordinator", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "organization", "role", "createdAt", "updatedAt"]
+    },
+    "AssessmentRecord": {
+      "title": "AssessmentRecord",
+      "description": "Cloud-saved post-disaster assessment metadata (no base64 imagery).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the creator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Assessment title.",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "sectorName": {
+          "type": "string",
+          "description": "Synthetic or logical sector label.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "disasterType": {
+          "type": "string",
+          "description": "Category of disaster event.",
+          "enum": ["flood", "storm", "earthquake", "wildfire", "other"]
+        },
+        "analysisMode": {
+          "type": "string",
+          "description": "Source pipeline used for the assessment.",
+          "enum": ["demo_sample", "gemini_vision"]
+        },
+        "isDemoData": {
+          "type": "boolean",
+          "description": "Indicates synthetic sample annotations vs experimental vision output."
+        },
+        "confidenceThreshold": {
+          "type": "number",
+          "description": "Model confidence threshold between 0.3 and 0.95."
+        },
+        "status": {
+          "type": "string",
+          "description": "Workflow review status.",
+          "enum": ["needs_review", "completed"]
+        },
+        "notes": {
+          "type": "string",
+          "description": "Analyst notes.",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "samplePairId": {
+          "type": "string",
+          "description": "Identifier of referenced sample image pair.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "polygonCount": {
+          "type": "number",
+          "description": "Total number of building regions detected."
+        },
+        "criticalCount": {
+          "type": "number",
+          "description": "Number of major damage or destroyed buildings."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "sectorName",
+        "disasterType",
+        "analysisMode",
+        "isDemoData",
+        "confidenceThreshold",
+        "status",
+        "notes",
+        "samplePairId",
+        "polygonCount",
+        "criticalCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Server-managed marker document granting admin privileges to a UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles containing PII email addresses; readable and writable only by owner or verified admin."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/AssessmentRecord" },
+      "description": "Compact cloud assessment records owned by an authenticated verified user."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Read-only admin registry managed solely via Firebase Console."
+    }
+  }
+}

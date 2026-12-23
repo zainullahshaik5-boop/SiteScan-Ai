@@ -182,6 +182,10 @@ function logLocal(action: string, detail: string, category: ActivityEvent['categ
 }
 
 export const demoFallback = {
+  setExternalUser: (user: UserPublic | null) => {
+    activeLocalUser = user ? { ...user, credential: '' } : null;
+  },
+
   health: (): HealthStatus => ({
     status: 'ok',
     timestamp: nowIso(),

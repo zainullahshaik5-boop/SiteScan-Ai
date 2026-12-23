@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
 import { api } from '../services/api';
 import type { ActivityEvent } from '../types/domain';
 import { BrandMark } from '../components/ui/Common';
@@ -65,10 +66,12 @@ const ROUTE_TITLES: Record<string, string> = {
 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, health, logout } = useAuth();
+  const { user, health, logout, authProvider, emailVerified, resendVerification, refreshVerification } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { notify } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  const [verifying, setVerifying] = useState(false);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -468,6 +471,56 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
+
+        {authProvider === 'firebase' && !emailVerified && (
+          <div className="no-print border-b border-[#F97316]/30 bg-[#F97316]/10 px-4 py-2.5 sm:px-6">
+            <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 text-xs text-primary-token">
+              <span>
+                Verify your email address (<strong>{user?.email}</strong>) to unlock cloud profile and Firestore saves.
+              </span>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  disabled={verifying}
+                  onClick={async () => {
+                    setVerifying(true);
+                    try {
+                      await resendVerification();
+                      notify('Verification sent', 'Check your inbox for the verification link.', 'success');
+                    } catch (err) {
+                      notify('Could not resend', err instanceof Error ? err.message : 'Please try again shortly.', 'error');
+                    } finally {
+                      setVerifying(false);
+                    }
+                  }}
+                  className="font-semibold text-[#F97316] hover:underline whitespace-nowrap"
+                >
+                  Resend email
+                </button>
+                <button
+                  type="button"
+                  disabled={verifying}
+                  onClick={async () => {
+                    setVerifying(true);
+                    try {
+                      const ok = await refreshVerification();
+                      if (ok) {
+                        notify('Email verified', 'Your cloud profile is now synced with Firestore.', 'success');
+                      } else {
+                        notify('Not verified yet', 'Click the link in your email first, then refresh.', 'info');
+                      }
+                    } finally {
+                      setVerifying(false);
+                    }
+                  }}
+                  className="font-semibold text-accent-token hover:underline whitespace-nowrap"
+                >
+                  I&apos;ve verified
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <motion.main
           key={location.pathname}

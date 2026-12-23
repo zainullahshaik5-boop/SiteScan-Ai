@@ -16,6 +16,7 @@ import { demoFallback } from './demoFallback';
 let inMemoryToken: string | null = null;
 let onUnauthorizedHandler: (() => void) | null = null;
 let staticDemoMode = false;
+let firebaseSessionActive = false;
 const staticDemoListeners = new Set<(active: boolean) => void>();
 
 function enableStaticDemoMode(): void {
@@ -27,6 +28,14 @@ function enableStaticDemoMode(): void {
 
 export function setAuthToken(token: string | null): void {
   inMemoryToken = token;
+}
+
+export function setFirebaseSessionActive(active: boolean): void {
+  firebaseSessionActive = active;
+}
+
+export function isFirebaseSessionActive(): boolean {
+  return firebaseSessionActive;
 }
 
 export function getAuthToken(): string | null {
@@ -90,12 +99,13 @@ async function request<T>(
   options: RequestInit = {},
   fallback?: () => T
 ): Promise<T> {
-  if (staticDemoMode && fallback) {
+  const isAuthEndpoint = path.startsWith('/api/auth/');
+  if ((staticDemoMode || (firebaseSessionActive && !isAuthEndpoint)) && fallback) {
     try {
       return fallback();
     } catch (err) {
       throw new ApiError(
-        err instanceof Error ? err.message : 'Demo action failed.',
+        err instanceof Error ? err.message : 'Workspace action failed.',
         fallbackErrorStatus(path)
       );
     }
@@ -291,7 +301,7 @@ export const api = {
     ),
 
   downloadReport: async (id: string, format: 'json' | 'csv' | 'geojson') => {
-    if (staticDemoMode) {
+    if (staticDemoMode || firebaseSessionActive) {
       demoFallback.downloadReport(id, format);
       return;
     }

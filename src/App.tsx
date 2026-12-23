@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { AppShell } from './layouts/AppShell';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { IntroSequence, shouldPlayIntro } from './components/IntroSequence';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
@@ -19,8 +20,15 @@ import { MethodologyPage } from './pages/MethodologyPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 function ProtectedShell({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, authReady } = useAuth();
   const location = useLocation();
+  if (!authReady) {
+    return (
+      <div className="surface-canvas flex min-h-screen items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#36D6F5]/30 border-t-[#36D6F5]" />
+      </div>
+    );
+  }
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: `${location.pathname}${location.search}` }} replace />;
   }
@@ -136,21 +144,23 @@ export default function App() {
   }, []);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <ThemeProvider>
-        <ToastProvider>
-          <AuthProvider>
-            <BrowserRouter>
-              <AppRoutes />
-              <AnimatePresence>
-                {showIntro && (
-                  <IntroSequence key="sitescan-intro" onComplete={() => setShowIntro(false)} />
-                )}
-              </AnimatePresence>
-            </BrowserRouter>
-          </AuthProvider>
-        </ToastProvider>
-      </ThemeProvider>
-    </MotionConfig>
+    <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <ThemeProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <BrowserRouter>
+                <AppRoutes />
+                <AnimatePresence>
+                  {showIntro && (
+                    <IntroSequence key="sitescan-intro" onComplete={() => setShowIntro(false)} />
+                  )}
+                </AnimatePresence>
+              </BrowserRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </ThemeProvider>
+      </MotionConfig>
+    </ErrorBoundary>
   );
 }
