@@ -1,0 +1,229 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-950: #080E1B;
+  --color-navy-900: #101A2B;
+  --color-navy-850: #152238;
+  --color-navy-800: #1C2D46;
+
+  --color-cyan-accent: #36D6F5;
+  --color-blue-accent: #648CFF;
+  --color-critical: #EF4444;
+  --color-high: #F97316;
+  --color-minor: #EAB308;
+  --color-success: #22C55E;
+}
+
+:root {
+  color-scheme: light;
+  --surface-canvas: #F3F6FA;
+  --surface-secondary: #FFFFFF;
+  --surface-card: #FFFFFF;
+  --surface-elevated: #EDF2F8;
+  --border-subtle: #DCE3ED;
+  --border-strong: #C5D0DF;
+  --text-primary: #0B1526;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --accent-primary: #0284C7;
+  --accent-primary-hover: #0369A1;
+  --accent-soft: rgba(2, 132, 199, 0.1);
+}
+
+.dark {
+  color-scheme: dark;
+  --surface-canvas: #080E1B;
+  --surface-secondary: #101A2B;
+  --surface-card: #152238;
+  --surface-elevated: #1C2D46;
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.24);
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --accent-primary: #36D6F5;
+  --accent-primary-hover: #22C1E0;
+  --accent-soft: rgba(54, 214, 245, 0.12);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    min-height: 100%;
+    letter-spacing: 0.005em;
+  }
+
+  .dark body {
+    letter-spacing: 0.01em;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+}
+
+.surface-canvas {
+  background-color: var(--surface-canvas);
+}
+
+.surface-secondary {
+  background-color: var(--surface-secondary);
+}
+
+.surface-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.surface-elevated {
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.border-hairline {
+  border-color: var(--border-subtle);
+}
+
+.border-hairline-strong {
+  border-color: var(--border-strong);
+}
+
+.text-primary-token {
+  color: var(--text-primary);
+}
+
+.text-secondary-token {
+  color: var(--text-secondary);
+}
+
+.text-muted-token {
+  color: var(--text-muted);
+}
+
+.text-accent-token {
+  color: var(--accent-primary);
+}
+
+.bg-accent-soft {
+  background-color: var(--accent-soft);
+}
+
+.btn-primary {
+  background-color: var(--accent-primary);
+  color: #06101F;
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html:not(.dark) .btn-primary {
+  color: #FFFFFF;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-primary-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Smooth fade-in for route views */
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: pageEnter 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Leaflet CRS.Simple overrides */
+.leaflet-container {
+  background: var(--surface-canvas) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.leaflet-control-zoom a {
+  background-color: var(--surface-card) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-subtle) !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: var(--surface-elevated) !important;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background-color: var(--surface-card) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* Print stylesheet for printable PDF reports */
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body,
+  html,
+  .surface-canvas,
+  .surface-card,
+  .surface-secondary {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    border-color: #CBD5E1 !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "SiteScan-AI",
+  "description": "AI-powered post-disaster building damage assessment and emergency response prioritization platform for humanitarian coordinators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
