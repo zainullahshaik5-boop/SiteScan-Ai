@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Building2,
@@ -29,6 +30,24 @@ import { AnimatedNumber } from '../components/ui/AnimatedNumber';
 import { DisclaimerBanner, EmptyState, SafeImage, SkeletonBlock } from '../components/ui/Common';
 
 const OVERVIEW_BANNER = '/src/assets/images/sat_overview_banner_1798002345469.jpg';
+
+const staggerContainer = {
+  hidden: {},
+  visible: {
+    transition: {
+      staggerChildren: 0.065,
+    },
+  },
+};
+
+const cardSlideUp = {
+  hidden: { opacity: 0, y: 14 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.38, ease: [0.16, 1, 0.3, 1] as const },
+  },
+};
 
 export function OverviewPage() {
   const { health } = useAuth();
@@ -130,9 +149,17 @@ export function OverviewPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <motion.div
+      variants={staggerContainer}
+      initial="hidden"
+      animate="visible"
+      className="space-y-6"
+    >
       {/* Subtle Aerial Header Strip */}
-      <div className="relative overflow-hidden rounded-xl border border-hairline bg-[#0B1526]">
+      <motion.div
+        variants={cardSlideUp}
+        className="relative overflow-hidden rounded-xl border border-hairline bg-[#0B1526]"
+      >
         <SafeImage
           src={OVERVIEW_BANNER}
           alt="Desaturated top-down aerial satellite mosaic of river delta"
@@ -171,7 +198,7 @@ export function OverviewPage() {
             </button>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {error && (
         <div className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-4 py-3 text-sm text-red-700 dark:text-[#FCA5A5]">
@@ -180,8 +207,14 @@ export function OverviewPage() {
       )}
 
       {/* Primary KPI Row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="surface-card rounded-xl p-5 transition-transform duration-150 hover:-translate-y-0.5">
+      <motion.div
+        variants={staggerContainer}
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <motion.div
+          variants={cardSlideUp}
+          className="surface-card card-interactive rounded-xl p-5"
+        >
           <div className="flex items-center justify-between text-xs text-muted-token">
             <span>Total Buildings Analyzed</span>
             <Building2 className="h-4 w-4 opacity-70" />
@@ -192,9 +225,12 @@ export function OverviewPage() {
           <p className="mt-1.5 text-xs text-muted-token">
             Across {assessments.length} saved assessment{assessments.length === 1 ? '' : 's'}
           </p>
-        </div>
+        </motion.div>
 
-        <div className="surface-card rounded-xl p-5 transition-transform duration-150 hover:-translate-y-0.5">
+        <motion.div
+          variants={cardSlideUp}
+          className="surface-card card-interactive rounded-xl p-5"
+        >
           <div className="flex items-center justify-between text-xs text-muted-token">
             <span>Damaged Buildings</span>
             <ShieldAlert className="h-4 w-4 text-[#F97316]" />
@@ -205,9 +241,12 @@ export function OverviewPage() {
           <p className="mt-1.5 text-xs text-muted-token tabular-nums">
             {totals.destroyed} destroyed · {totals.majorDamage} major
           </p>
-        </div>
+        </motion.div>
 
-        <div className="surface-card rounded-xl p-5 transition-transform duration-150 hover:-translate-y-0.5">
+        <motion.div
+          variants={cardSlideUp}
+          className="surface-card card-interactive rounded-xl p-5"
+        >
           <div className="flex items-center justify-between text-xs text-muted-token">
             <span>Critical Priority Zones</span>
             <Layers className="h-4 w-4 text-[#EF4444]" />
@@ -218,9 +257,12 @@ export function OverviewPage() {
           <p className="mt-1.5 text-xs text-muted-token tabular-nums">
             Out of {zones.length} evaluated sector{zones.length === 1 ? '' : 's'}
           </p>
-        </div>
+        </motion.div>
 
-        <div className="surface-card rounded-xl p-5 transition-transform duration-150 hover:-translate-y-0.5">
+        <motion.div
+          variants={cardSlideUp}
+          className="surface-card card-interactive rounded-xl p-5"
+        >
           <div className="flex items-center justify-between text-xs text-muted-token">
             <span>AI Model Status</span>
             <ScanSearch className="h-4 w-4 text-accent-token" />
@@ -232,12 +274,12 @@ export function OverviewPage() {
             API {health?.status === 'ok' ? 'Connected' : 'Offline'} ·{' '}
             {health?.aiModelStatus.geminiVisionConfigured ? 'Vision API ready' : 'Sample annotations'}
           </p>
-        </div>
-      </div>
+        </motion.div>
+      </motion.div>
 
       {/* Charts Row */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="surface-card rounded-xl p-5 lg:col-span-5">
+      <motion.div variants={cardSlideUp} className="grid gap-6 lg:grid-cols-12">
+        <div className="surface-card card-interactive rounded-xl p-5 lg:col-span-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="font-display text-base font-semibold text-primary-token">
@@ -267,6 +309,9 @@ export function OverviewPage() {
                       outerRadius={84}
                       paddingAngle={2}
                       stroke="none"
+                      isAnimationActive
+                      animationDuration={720}
+                      animationEasing="ease-out"
                     >
                       {distributionData.map((entry) => (
                         <Cell key={entry.name} fill={entry.color} />
@@ -304,7 +349,7 @@ export function OverviewPage() {
           )}
         </div>
 
-        <div className="surface-card rounded-xl p-5 lg:col-span-7">
+        <div className="surface-card card-interactive rounded-xl p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="font-display text-base font-semibold text-primary-token">
@@ -341,20 +386,20 @@ export function OverviewPage() {
                       fontSize: '12px',
                     }}
                   />
-                  <Bar dataKey="Intact" stackId="a" fill={DAMAGE_META.no_damage.color} radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="Minor" stackId="a" fill={DAMAGE_META.minor_damage.color} />
-                  <Bar dataKey="Major" stackId="a" fill={DAMAGE_META.major_damage.color} />
-                  <Bar dataKey="Destroyed" stackId="a" fill={DAMAGE_META.destroyed.color} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Intact" stackId="a" fill={DAMAGE_META.no_damage.color} radius={[0, 0, 0, 0]} isAnimationActive animationDuration={680} />
+                  <Bar dataKey="Minor" stackId="a" fill={DAMAGE_META.minor_damage.color} isAnimationActive animationDuration={740} />
+                  <Bar dataKey="Major" stackId="a" fill={DAMAGE_META.major_damage.color} isAnimationActive animationDuration={800} />
+                  <Bar dataKey="Destroyed" stackId="a" fill={DAMAGE_META.destroyed.color} radius={[4, 4, 0, 0]} isAnimationActive animationDuration={860} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
         </div>
-      </div>
+      </motion.div>
 
       {/* Priority Ranking + Recent Activity */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="surface-card rounded-xl p-5 lg:col-span-7">
+      <motion.div variants={cardSlideUp} className="grid gap-6 lg:grid-cols-12">
+        <div className="surface-card card-interactive rounded-xl p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="font-display text-base font-semibold text-primary-token">
@@ -390,7 +435,7 @@ export function OverviewPage() {
                       fontSize: '12px',
                     }}
                   />
-                  <Bar dataKey="score" name="Severity Score" radius={[0, 4, 4, 0]}>
+                  <Bar dataKey="score" name="Severity Score" radius={[0, 4, 4, 0]} isAnimationActive animationDuration={780} animationEasing="ease-out">
                     {topZones.map((entry) => (
                       <Cell
                         key={entry.name}
@@ -412,7 +457,7 @@ export function OverviewPage() {
           )}
         </div>
 
-        <div className="surface-card rounded-xl p-5 lg:col-span-5">
+        <div className="surface-card card-interactive rounded-xl p-5 lg:col-span-5">
           <h2 className="font-display text-base font-semibold text-primary-token">
             Recent Activity Timeline
           </h2>
@@ -435,10 +480,10 @@ export function OverviewPage() {
             )}
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {/* Recent Assessments Table */}
-      <div className="surface-card overflow-hidden rounded-xl">
+      <motion.div variants={cardSlideUp} className="surface-card overflow-hidden rounded-xl">
         <div className="flex flex-col gap-3 border-b border-hairline px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display text-base font-semibold text-primary-token">
@@ -552,9 +597,9 @@ export function OverviewPage() {
             </table>
           </div>
         )}
-      </div>
+      </motion.div>
 
       <DisclaimerBanner compact />
-    </div>
+    </motion.div>
   );
 }

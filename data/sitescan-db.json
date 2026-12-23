@@ -1519,6 +1519,14 @@
       "detail": "Marcus Chen (coordinator) authenticated to the workspace.",
       "actorName": "Marcus Chen",
       "category": "auth",
+      "id": "act-f3dbd6f9",
+      "createdAt": "2026-12-23T09:06:31.978Z"
+    },
+    {
+      "action": "Signed in",
+      "detail": "Marcus Chen (coordinator) authenticated to the workspace.",
+      "actorName": "Marcus Chen",
+      "category": "auth",
       "id": "act-b7ae40a1",
       "createdAt": "2026-12-23T09:00:41.148Z"
     },

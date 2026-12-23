@@ -133,7 +133,10 @@
 .btn-primary {
   background-color: var(--accent-primary);
   color: #06101F;
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html:not(.dark) .btn-primary {
@@ -142,10 +145,35 @@ html:not(.dark) .btn-primary {
 
 .btn-primary:hover:not(:disabled) {
   background-color: var(--accent-primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(2, 132, 199, 0.28);
+}
+
+.dark .btn-primary:hover:not(:disabled) {
+  box-shadow: 0 6px 24px rgba(54, 214, 245, 0.32);
 }
 
 .btn-primary:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: translateY(0) scale(0.98);
+  box-shadow: none;
+}
+
+.card-interactive {
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: rgba(2, 132, 199, 0.35);
+  box-shadow: 0 10px 26px rgba(11, 21, 38, 0.08);
+}
+
+.dark .card-interactive:hover {
+  border-color: rgba(54, 214, 245, 0.32);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
 }
 
 .tabular-nums {
@@ -166,7 +194,7 @@ html:not(.dark) .btn-primary {
 @keyframes pageEnter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -175,16 +203,78 @@ html:not(.dark) .btn-primary {
 }
 
 .animate-page-enter {
-  animation: pageEnter 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: pageEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Cinematic Intro Sequence (compositor-only properties) */
 .intro-grid {
   background-image:
-    linear-gradient(to right, rgba(54, 214, 245, 0.14) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(54, 214, 245, 0.14) 1px, transparent 1px);
+    linear-gradient(to right, rgba(54, 214, 245, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(54, 214, 245, 0.16) 1px, transparent 1px);
   background-size: 56px 56px;
-  mask-image: radial-gradient(circle at 50% 48%, black 22%, transparent 78%);
+  mask-image: radial-gradient(circle at 50% 48%, black 26%, transparent 82%);
+  animation: introGridDrift 12s linear infinite;
+}
+
+@keyframes introGridDrift {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 56px 56px;
+  }
+}
+
+@keyframes introAuraPulse {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.intro-aura {
+  animation: introAuraPulse 3.4s ease-in-out infinite;
+}
+
+@keyframes introFullScanLine {
+  0% {
+    transform: translateY(-10vh);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(105vh);
+    opacity: 0;
+  }
+}
+
+.intro-full-scan {
+  animation: introFullScanLine 2.35s cubic-bezier(0.4, 0, 0.2, 1) 0.1s infinite;
+}
+
+@keyframes introSatelliteZoom {
+  0% {
+    transform: scale(1.04);
+    opacity: 0.08;
+  }
+  100% {
+    transform: scale(1.12);
+    opacity: 0.22;
+  }
+}
+
+.intro-sat-backdrop {
+  animation: introSatelliteZoom 3.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes introScanBeam {
@@ -205,7 +295,7 @@ html:not(.dark) .btn-primary {
 }
 
 .intro-scan-beam {
-  animation: introScanBeam 1.9s cubic-bezier(0.4, 0, 0.2, 1) 0.15s infinite;
+  animation: introScanBeam 1.9s cubic-bezier(0.4, 0, 0.2, 1) 0.12s infinite;
 }
 
 @keyframes introOrbitSlow {
@@ -228,45 +318,13 @@ html:not(.dark) .btn-primary {
     transform: translateY(0px) scale(0.9);
   }
   50% {
-    opacity: 0.72;
-    transform: translateY(-8px) scale(1.2);
+    opacity: 0.78;
+    transform: translateY(-10px) scale(1.25);
   }
 }
 
 .intro-particle {
   animation: introParticleFloat 2.4s ease-in-out infinite;
-}
-
-@keyframes introRevealUp {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-    letter-spacing: 0.08em;
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-    letter-spacing: -0.02em;
-  }
-}
-
-.intro-reveal-title {
-  animation: introRevealUp 650ms cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
-}
-
-@keyframes introTaglineIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.intro-reveal-tagline {
-  animation: introTaglineIn 620ms cubic-bezier(0.16, 1, 0.3, 1) 0.38s both;
 }
 
 @keyframes introProgress {

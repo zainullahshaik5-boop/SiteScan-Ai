@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
   Bell,
@@ -170,8 +171,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="surface-canvas flex min-h-screen w-full text-primary-token">
       {/* Desktop Sidebar */}
-      <aside
-        className={`no-print hidden lg:flex shrink-0 flex-col surface-secondary border-r border-hairline transition-all duration-200 ${
+      <motion.aside
+        initial={{ x: -16, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+        className={`no-print hidden lg:flex shrink-0 flex-col surface-secondary border-r border-hairline transition-[width] duration-200 ${
           collapsed ? 'w-[74px]' : 'w-[252px]'
         }`}
       >
@@ -216,20 +220,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               to={item.to}
               title={collapsed ? `${item.label} (${item.shortHint})` : undefined}
               className={({ isActive }) =>
-                `group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                `group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
                   isActive
-                    ? 'bg-accent-soft text-accent-token'
+                    ? 'text-accent-token'
                     : 'text-secondary-token hover:surface-elevated hover:text-primary-token'
                 } ${collapsed ? 'justify-center px-0' : ''}`
               }
             >
-              <span className="shrink-0">{item.icon}</span>
-              {!collapsed && (
+              {({ isActive }) => (
                 <>
-                  <span className="truncate flex-1">{item.label}</span>
-                  <span className="font-mono text-[10px] text-muted-token opacity-0 group-hover:opacity-80 transition-opacity">
-                    {item.shortHint}
+                  {isActive && (
+                    <motion.span
+                      layoutId="sidebar-active-indicator"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="pointer-events-none absolute inset-0 rounded-lg bg-accent-soft"
+                    >
+                      <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[#0284C7] dark:bg-[#36D6F5]" />
+                    </motion.span>
+                  )}
+                  <span className="relative z-10 shrink-0 transition-transform duration-150 group-hover:scale-105">
+                    {item.icon}
                   </span>
+                  {!collapsed && (
+                    <>
+                      <span className="relative z-10 truncate flex-1">{item.label}</span>
+                      <span className="relative z-10 font-mono text-[10px] text-muted-token opacity-0 group-hover:opacity-80 transition-opacity">
+                        {item.shortHint}
+                      </span>
+                    </>
+                  )}
                 </>
               )}
             </NavLink>
@@ -260,18 +279,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {!collapsed && <span>Sign Out</span>}
           </button>
         </div>
-      </aside>
+      </motion.aside>
 
       {/* Mobile Sidebar Drawer */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-50 lg:hidden bg-black/60 backdrop-blur-[2px]"
-          onClick={() => setMobileOpen(false)}
-        >
-          <aside
-            className="surface-secondary flex h-full w-72 max-w-[82vw] flex-col border-r border-hairline"
-            onClick={(e) => e.stopPropagation()}
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 lg:hidden bg-black/60 backdrop-blur-[2px]"
+            onClick={() => setMobileOpen(false)}
           >
+            <motion.aside
+              initial={{ x: -280 }}
+              animate={{ x: 0 }}
+              exit={{ x: -280 }}
+              transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+              className="surface-secondary flex h-full w-72 max-w-[82vw] flex-col border-r border-hairline"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex h-16 items-center justify-between border-b border-hairline px-4">
               <BrandMark />
               <button
@@ -311,9 +339,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span>Sign Out</span>
               </button>
             </div>
-          </aside>
-        </div>
-      )}
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -385,35 +414,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Bell className="h-4 w-4" />
               </button>
-              {notifOpen && (
-                <div className="surface-card absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl p-3 shadow-2xl z-40">
-                  <div className="mb-2 flex items-center justify-between px-1">
-                    <span className="text-xs font-semibold text-primary-token">Recent Activity</span>
-                    <button
-                      type="button"
-                      onClick={() => setNotifOpen(false)}
-                      className="text-xs text-muted-token hover:text-primary-token"
-                    >
-                      Close
-                    </button>
-                  </div>
-                  <div className="divide-y divide-hairline">
-                    {recentActivity.length === 0 ? (
-                      <p className="px-1 py-4 text-xs text-muted-token">No recent events recorded.</p>
-                    ) : (
-                      recentActivity.map((ev) => (
-                        <div key={ev.id} className="py-2.5 px-1">
-                          <p className="text-xs font-medium text-primary-token">{ev.action}</p>
-                          <p className="mt-0.5 text-[11px] text-muted-token leading-snug">{ev.detail}</p>
-                          <p className="mt-1 font-mono text-[10px] text-muted-token tabular-nums">
-                            {new Date(ev.createdAt).toLocaleString()}
-                          </p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
+              <AnimatePresence>
+                {notifOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    className="surface-card absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl p-3 shadow-2xl z-40"
+                  >
+                    <div className="mb-2 flex items-center justify-between px-1">
+                      <span className="text-xs font-semibold text-primary-token">Recent Activity</span>
+                      <button
+                        type="button"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-xs text-muted-token hover:text-primary-token"
+                      >
+                        Close
+                      </button>
+                    </div>
+                    <div className="divide-y divide-hairline">
+                      {recentActivity.length === 0 ? (
+                        <p className="px-1 py-4 text-xs text-muted-token">No recent events recorded.</p>
+                      ) : (
+                        recentActivity.map((ev) => (
+                          <div key={ev.id} className="py-2.5 px-1">
+                            <p className="text-xs font-medium text-primary-token">{ev.action}</p>
+                            <p className="mt-0.5 text-[11px] text-muted-token leading-snug">{ev.detail}</p>
+                            <p className="mt-1 font-mono text-[10px] text-muted-token tabular-nums">
+                              {new Date(ev.createdAt).toLocaleString()}
+                            </p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             <button
@@ -432,9 +469,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8 animate-page-enter">
+        <motion.main
+          key={location.pathname}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+          className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8"
+        >
           {children}
-        </main>
+        </motion.main>
       </div>
 
       <CommandPalette

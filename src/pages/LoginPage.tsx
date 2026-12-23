@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -141,7 +142,12 @@ export function LoginPage() {
   return (
     <div className="surface-canvas grid min-h-screen w-full lg:grid-cols-12">
       {/* Left orbital imagery showcase */}
-      <div className="relative hidden overflow-hidden lg:col-span-7 lg:flex lg:flex-col lg:justify-between bg-[#080E1B] p-12">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+        className="relative hidden overflow-hidden lg:col-span-7 lg:flex lg:flex-col lg:justify-between bg-[#080E1B] p-12"
+      >
         <SafeImage
           src={LOGIN_BACKDROP}
           alt="High-altitude orbital view of coastal city grid at twilight"
@@ -152,7 +158,12 @@ export function LoginPage() {
           aria-hidden="true"
         />
 
-        <div className="relative z-10">
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+          className="relative z-10"
+        >
           <div className="inline-flex items-center gap-2.5 text-[#F8FAFC]">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0E1E36]/90 border border-[#36D6F5]/40 text-[#36D6F5]">
               <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="1.9">
@@ -165,9 +176,14 @@ export function LoginPage() {
             </div>
             <span className="font-display text-lg font-semibold tracking-tight">SiteScan-AI</span>
           </div>
-        </div>
+        </motion.div>
 
-        <div className="relative z-10 max-w-xl">
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
+          className="relative z-10 max-w-xl"
+        >
           <h1 className="font-display text-4xl font-semibold leading-[1.15] tracking-tight text-[#F8FAFC]">
             Post-disaster satellite analysis for emergency coordination.
           </h1>
@@ -183,17 +199,27 @@ export function LoginPage() {
             <span aria-hidden="true">·</span>
             <span>Human-in-the-loop workflow</span>
           </div>
-        </div>
+        </motion.div>
 
-        <div className="relative z-10 flex items-center gap-2.5 text-xs text-[#94A3B8] max-w-xl">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.5, delay: 0.28 }}
+          className="relative z-10 flex items-center gap-2.5 text-xs text-[#94A3B8] max-w-xl"
+        >
           <ShieldCheck className="h-4 w-4 shrink-0 text-[#36D6F5]" />
           <span>{GROUND_VERIFICATION_DISCLAIMER}</span>
-        </div>
-      </div>
+        </motion.div>
+      </motion.div>
 
       {/* Right form column */}
       <div className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:col-span-5 lg:px-14 surface-secondary">
-        <div className="mx-auto w-full max-w-md">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+          className="mx-auto w-full max-w-md"
+        >
           <div className="mb-8 lg:hidden">
             <BrandMark />
           </div>
@@ -352,14 +378,20 @@ export function LoginPage() {
               <span className="text-muted-token">Session stored in memory</span>
             </div>
 
-            {error && (
-              <div
-                role="alert"
-                className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-[#FCA5A5]"
-              >
-                {error}
-              </div>
-            )}
+            <AnimatePresence>
+              {error && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18 }}
+                  role="alert"
+                  className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-[#FCA5A5]"
+                >
+                  {error}
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <button
               type="submit"
@@ -389,7 +421,7 @@ export function LoginPage() {
               <button
                 type="button"
                 onClick={() => fillDemo('coordinator')}
-                className="surface-elevated rounded-lg px-3 py-2.5 text-left transition-colors hover:border-[#36D6F5]/50"
+                className="surface-elevated card-interactive rounded-lg px-3 py-2.5 text-left"
               >
                 <p className="text-xs font-semibold text-primary-token">Coordinator</p>
                 <p className="mt-0.5 truncate font-mono text-[10px] text-muted-token">
@@ -399,7 +431,7 @@ export function LoginPage() {
               <button
                 type="button"
                 onClick={() => fillDemo('admin')}
-                className="surface-elevated rounded-lg px-3 py-2.5 text-left transition-colors hover:border-[#36D6F5]/50"
+                className="surface-elevated card-interactive rounded-lg px-3 py-2.5 text-left"
               >
                 <p className="text-xs font-semibold text-primary-token">Administrator</p>
                 <p className="mt-0.5 truncate font-mono text-[10px] text-muted-token">
@@ -411,7 +443,7 @@ export function LoginPage() {
               Click either role to prefill credentials, then select Sign In.
             </p>
           </div>
-        </div>
+        </motion.div>
       </div>
     </div>
   );
