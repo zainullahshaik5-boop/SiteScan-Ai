@@ -22,6 +22,79 @@ interface LocalUser extends UserPublic {
   credential: string;
 }
 
+interface StoredLocalAccount extends UserPublic {
+  saltHex: string;
+  hashHex: string;
+}
+
+const LOCAL_ACCOUNTS_KEY = 'sitescan_local_demo_accounts_v1';
+const PBKDF2_ITERATIONS = 100_000;
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const out = new Uint8Array(Math.floor(hex.length / 2));
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function constantTimeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function derivePasswordHash(password: string, saltHex: string): Promise<string> {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const saltBytes = hexToBytes(saltHex);
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: saltBytes.buffer as ArrayBuffer,
+      iterations: PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return bytesToHex(new Uint8Array(bits));
+}
+
+function loadStoredLocalAccounts(): StoredLocalAccount[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as StoredLocalAccount[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredLocalAccounts(accounts: StoredLocalAccount[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
+  } catch {
+    // ignore quota/storage errors
+  }
+}
+
 const nowIso = () => new Date().toISOString();
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 
@@ -204,45 +277,91 @@ export const demoFallback = {
 
   authConfig: () => ({ allowRegistration: localSettings.allowRegistration }),
 
-  login: (email: string, password: string) => {
+  login: async (email: string, password: string) => {
     const normalized = email.trim().toLowerCase();
-    const user = localUsers.find((u) => u.email.toLowerCase() === normalized);
-    if (!user || user.credential !== password) {
+    const builtIn = localUsers.find((u) => u.email.toLowerCase() === normalized);
+    if (builtIn) {
+      if (builtIn.credential !== password) {
+        throw new Error('Invalid email or password.');
+      }
+      activeLocalUser = builtIn;
+      logLocal('Signed in (Demo Mode)', `${builtIn.name} entered browser-local demo session.`, 'auth');
+      return {
+        token: `local-demo-${builtIn.id}`,
+        expiresAt: Date.now() + 12 * 3600_000,
+        user: stripUser(builtIn),
+      };
+    }
+
+    const saved = loadStoredLocalAccounts().find((u) => u.email.toLowerCase() === normalized);
+    if (!saved) {
       throw new Error('Invalid email or password.');
     }
-    activeLocalUser = user;
-    logLocal('Signed in (Demo Mode)', `${user.name} entered browser-local demo session.`, 'auth');
+    const candidateHash = await derivePasswordHash(password, saved.saltHex);
+    if (!constantTimeEqualHex(candidateHash, saved.hashHex)) {
+      throw new Error('Invalid email or password.');
+    }
+    const pub: UserPublic = {
+      id: saved.id,
+      name: saved.name,
+      email: saved.email,
+      role: 'coordinator',
+      organization: saved.organization,
+      createdAt: saved.createdAt,
+    };
+    activeLocalUser = { ...pub, credential: '' };
+    logLocal('Signed in (Browser Demo Mode)', `${pub.name} authenticated from local browser storage.`, 'auth');
     return {
-      token: `local-demo-${user.id}`,
+      token: `local-demo-${pub.id}`,
       expiresAt: Date.now() + 12 * 3600_000,
-      user: stripUser(user),
+      user: pub,
     };
   },
 
-  register: (payload: { name: string; email: string; password: string; organization?: string }) => {
+  register: async (payload: { name: string; email: string; password: string; organization?: string }) => {
     if (!localSettings.allowRegistration) {
       throw new Error('Self-registration is currently disabled by an administrator.');
     }
     const normalized = payload.email.trim().toLowerCase();
-    if (localUsers.some((u) => u.email.toLowerCase() === normalized)) {
+    const stored = loadStoredLocalAccounts();
+    if (
+      localUsers.some((u) => u.email.toLowerCase() === normalized) ||
+      stored.some((u) => u.email.toLowerCase() === normalized)
+    ) {
       throw new Error('An account with this email already exists.');
     }
-    const created: LocalUser = {
+    const salt = new Uint8Array(16);
+    crypto.getRandomValues(salt);
+    const saltHex = bytesToHex(salt);
+    const hashHex = await derivePasswordHash(payload.password, saltHex);
+
+    const record: StoredLocalAccount = {
       id: `usr-demo-${Date.now()}`,
       name: payload.name.trim(),
       email: normalized,
       role: 'coordinator',
-      organization: payload.organization?.trim() || 'Partner Response Unit (Demo)',
+      organization: payload.organization?.trim() || 'Partner Response Unit (Local Demo)',
       createdAt: nowIso(),
-      credential: payload.password,
+      saltHex,
+      hashHex,
     };
-    localUsers.push(created);
-    activeLocalUser = created;
-    logLocal('Account created (Demo Mode)', `Local coordinator profile created for ${normalized}.`, 'auth');
+    stored.push(record);
+    saveStoredLocalAccounts(stored);
+
+    const pub: UserPublic = {
+      id: record.id,
+      name: record.name,
+      email: record.email,
+      role: 'coordinator',
+      organization: record.organization,
+      createdAt: record.createdAt,
+    };
+    activeLocalUser = { ...pub, credential: '' };
+    logLocal('Account created (Browser Demo Mode)', `Local coordinator profile saved for ${normalized}.`, 'auth');
     return {
-      token: `local-demo-${created.id}`,
+      token: `local-demo-${pub.id}`,
       expiresAt: Date.now() + 12 * 3600_000,
-      user: stripUser(created),
+      user: pub,
     };
   },
 

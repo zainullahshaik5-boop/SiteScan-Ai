@@ -97,12 +97,14 @@ async function isMissingBackendResponse(res: Response): Promise<boolean> {
 async function request<T>(
   path: string,
   options: RequestInit = {},
-  fallback?: () => T
+  fallback?: () => T | Promise<T>
 ): Promise<T> {
   const isAuthEndpoint = path.startsWith('/api/auth/');
-  if ((staticDemoMode || (firebaseSessionActive && !isAuthEndpoint)) && fallback) {
+
+  // Never short-circuit real auth login/register into local storage; always hit the backend first.
+  if (!isAuthEndpoint && (staticDemoMode || firebaseSessionActive) && fallback) {
     try {
-      return fallback();
+      return await fallback();
     } catch (err) {
       throw new ApiError(
         err instanceof Error ? err.message : 'Workspace action failed.',
@@ -126,7 +128,7 @@ async function request<T>(
     if (fallback) {
       enableStaticDemoMode();
       try {
-        return fallback();
+        return await fallback();
       } catch (err) {
         throw new ApiError(
           err instanceof Error ? err.message : 'Unable to reach API.',
@@ -140,12 +142,14 @@ async function request<T>(
   if (fallback && (await isMissingBackendResponse(res))) {
     enableStaticDemoMode();
     try {
-      return fallback();
+      return await fallback();
     } catch (err) {
-      throw new ApiError(
-        err instanceof Error ? err.message : 'Invalid demo credentials.',
-        fallbackErrorStatus(path)
-      );
+      const msg = err instanceof Error ? err.message : 'Authentication failed.';
+      const status =
+        path.startsWith('/api/auth/register') && msg.toLowerCase().includes('exists')
+          ? 409
+          : fallbackErrorStatus(path);
+      throw new ApiError(msg, status);
     }
   }
 
@@ -170,6 +174,13 @@ async function request<T>(
       }
     }
     throw new ApiError(errorMsg, res.status);
+  }
+
+  if (staticDemoMode && !isAuthEndpoint) {
+    // non-auth already returned fallback above when staticDemoMode is true
+  } else if (staticDemoMode && res.ok) {
+    staticDemoMode = false;
+    staticDemoListeners.forEach((fn) => fn(false));
   }
 
   return (await res.json()) as T;

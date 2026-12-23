@@ -191,6 +191,7 @@ function buildSeedDatabase(): DatabaseSchema {
 }
 
 let cachedDb: DatabaseSchema | null = null;
+let cachedMtimeMs = 0;
 
 function ensureDataDir(): void {
   if (!fs.existsSync(DATA_DIR)) {
@@ -199,15 +200,20 @@ function ensureDataDir(): void {
 }
 
 export function loadDb(): DatabaseSchema {
-  if (cachedDb) return cachedDb;
   ensureDataDir();
 
   if (fs.existsSync(DB_PATH)) {
     try {
+      const stat = fs.statSync(DB_PATH);
+      if (cachedDb && stat.mtimeMs === cachedMtimeMs) {
+        return cachedDb;
+      }
       const raw = fs.readFileSync(DB_PATH, 'utf8');
       cachedDb = JSON.parse(raw) as DatabaseSchema;
+      cachedMtimeMs = stat.mtimeMs;
       return cachedDb;
     } catch {
+      if (cachedDb) return cachedDb;
       // Fall back to fresh seed if unreadable
     }
   }
@@ -223,6 +229,11 @@ export function saveDb(db: DatabaseSchema): void {
   fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf8');
   fs.renameSync(tmpPath, DB_PATH);
   cachedDb = db;
+  try {
+    cachedMtimeMs = fs.statSync(DB_PATH).mtimeMs;
+  } catch {
+    cachedMtimeMs = 0;
+  }
 }
 
 export function toPublicUser(user: StoredUser): UserPublic {

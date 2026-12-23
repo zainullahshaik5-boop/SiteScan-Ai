@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, ExternalLink, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
 import { AuthFlowError, useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { ApiError } from '../services/api';
+import { ApiError, isStaticDemoMode, subscribeStaticDemoMode } from '../services/api';
 import { FIREBASE_CONSOLE_AUTH_URL } from '../services/firebase';
 import { BrandMark, SafeImage } from '../components/ui/Common';
 import { GROUND_VERIFICATION_DISCLAIMER } from '../types/domain';
@@ -46,10 +46,15 @@ export function LoginPage() {
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [errorCode, setErrorCode] = useState<string>('');
   const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [staticDemo, setStaticDemo] = useState(() => isStaticDemoMode());
 
   useEffect(() => {
     if (isAuthenticated) navigate(redirectTarget, { replace: true });
   }, [isAuthenticated, navigate, redirectTarget]);
+
+  useEffect(() => {
+    return subscribeStaticDemoMode((active) => setStaticDemo(active));
+  }, []);
 
   const clearFeedback = () => {
     if (error) setError(null);
@@ -109,6 +114,8 @@ export function LoginPage() {
           'Account created',
           res.verificationSent
             ? 'Verification email sent. Check your inbox to enable cloud saves.'
+            : isStaticDemoMode()
+            ? 'Saved in this browser (Local Demo Mode). Enable Email/Password in Firebase Console for cross-device cloud sync.'
             : res.backendFallback
             ? 'Account created and signed in via SiteScan-AI backend.'
             : 'Welcome to SiteScan-AI.',
@@ -288,8 +295,14 @@ export function LoginPage() {
           <p className="mt-1.5 text-sm text-muted-token">
             {mode === 'login'
               ? 'Sign in with Google, your registered email account, or a demo role below.'
-              : 'Register with any valid email and an 8+ character password backed by Firebase Authentication.'}
+              : 'Register with any valid email and an 8+ character password.'}
           </p>
+
+          {staticDemo && (
+            <div className="mt-4 rounded-lg border border-[#36D6F5]/30 bg-[#36D6F5]/10 px-3.5 py-2.5 text-xs text-sky-900 dark:text-[#BAE6FD]">
+              Static preview host detected: email accounts are saved securely in this browser with PBKDF2 hashing. For cloud sync across devices, click <strong>Continue with Google</strong> or enable Email/Password in Firebase Console.
+            </div>
+          )}
 
           {/* Google Sign-In (works immediately out of the box) */}
           <button
@@ -502,7 +515,7 @@ export function LoginPage() {
                   className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-[#FCA5A5]"
                 >
                   <p className="font-medium leading-relaxed">{error}</p>
-                  {errorCode === 'auth/operation-not-allowed' && (
+                  {(errorCode === 'auth/operation-not-allowed' || errorStatus === 503) && (
                     <a
                       href={FIREBASE_CONSOLE_AUTH_URL}
                       target="_blank"

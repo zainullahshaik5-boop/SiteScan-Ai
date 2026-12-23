@@ -211,7 +211,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           try {
             await loginViaBackend(normalized, password);
             return;
-          } catch {
+          } catch (backendErr) {
+            if (backendErr instanceof ApiError && backendErr.status === 503) {
+              throw new AuthFlowError(backendErr.message, 503, mapped.code);
+            }
             throw new AuthFlowError('Invalid email or password.', 401, mapped.code);
           }
         }
