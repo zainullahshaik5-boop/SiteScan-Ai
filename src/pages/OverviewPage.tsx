@@ -6,6 +6,7 @@ import {
   FolderPlus,
   Layers,
   ScanSearch,
+  Search,
   ShieldAlert,
 } from 'lucide-react';
 import {
@@ -24,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import type { ActivityEvent, Assessment, PriorityZone } from '../types/domain';
 import { DAMAGE_META } from '../types/domain';
+import { AnimatedNumber } from '../components/ui/AnimatedNumber';
 import { DisclaimerBanner, EmptyState, SafeImage, SkeletonBlock } from '../components/ui/Common';
 
 const OVERVIEW_BANNER = '/src/assets/images/sat_overview_banner_1798002345469.jpg';
@@ -36,6 +38,7 @@ export function OverviewPage() {
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -184,7 +187,7 @@ export function OverviewPage() {
             <Building2 className="h-4 w-4 opacity-70" />
           </div>
           <p className="mt-3 font-mono text-3xl font-semibold text-primary-token tabular-nums">
-            {totals.totalBuildings.toLocaleString()}
+            <AnimatedNumber value={totals.totalBuildings} />
           </p>
           <p className="mt-1.5 text-xs text-muted-token">
             Across {assessments.length} saved assessment{assessments.length === 1 ? '' : 's'}
@@ -197,7 +200,7 @@ export function OverviewPage() {
             <ShieldAlert className="h-4 w-4 text-[#F97316]" />
           </div>
           <p className="mt-3 font-mono text-3xl font-semibold text-primary-token tabular-nums">
-            {totals.damaged.toLocaleString()}
+            <AnimatedNumber value={totals.damaged} />
           </p>
           <p className="mt-1.5 text-xs text-muted-token tabular-nums">
             {totals.destroyed} destroyed · {totals.majorDamage} major
@@ -210,7 +213,7 @@ export function OverviewPage() {
             <Layers className="h-4 w-4 text-[#EF4444]" />
           </div>
           <p className="mt-3 font-mono text-3xl font-semibold text-primary-token tabular-nums">
-            {totals.criticalZones}
+            <AnimatedNumber value={totals.criticalZones} />
           </p>
           <p className="mt-1.5 text-xs text-muted-token tabular-nums">
             Out of {zones.length} evaluated sector{zones.length === 1 ? '' : 's'}
@@ -436,19 +439,32 @@ export function OverviewPage() {
 
       {/* Recent Assessments Table */}
       <div className="surface-card overflow-hidden rounded-xl">
-        <div className="flex items-center justify-between border-b border-hairline px-5 py-4">
+        <div className="flex flex-col gap-3 border-b border-hairline px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display text-base font-semibold text-primary-token">
               Recent Assessments
             </h2>
             <p className="text-xs text-muted-token">Select any assessment to launch satellite comparison</p>
           </div>
-          <Link
-            to="/assessments/new"
-            className="text-xs font-medium text-accent-token hover:underline whitespace-nowrap"
-          >
-            + Add Pair
-          </Link>
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-token" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter assessments..."
+                aria-label="Filter recent assessments"
+                className="w-48 rounded-lg border border-hairline surface-canvas py-1.5 pl-8 pr-3 text-xs text-primary-token placeholder:text-muted-token focus:border-[#36D6F5] focus:outline-none sm:w-56"
+              />
+            </div>
+            <Link
+              to="/assessments/new"
+              className="text-xs font-medium text-accent-token hover:underline whitespace-nowrap"
+            >
+              + Add Pair
+            </Link>
+          </div>
         </div>
 
         {assessments.length === 0 ? (
@@ -482,34 +498,56 @@ export function OverviewPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">
-                {assessments.map((a) => (
-                  <tr
-                    key={a.id}
-                    onClick={() => navigate(`/analysis/${a.id}`)}
-                    className="cursor-pointer transition-colors hover:surface-elevated"
-                  >
-                    <td className="px-5 py-3.5">
-                      <p className="font-medium text-primary-token">{a.title}</p>
-                      <p className="text-xs text-muted-token">{a.sectorName}</p>
-                    </td>
-                    <td className="px-4 py-3.5 capitalize text-secondary-token">{a.disasterType}</td>
-                    <td className="px-4 py-3.5 text-xs text-muted-token">
-                      {a.isDemoData ? 'Demo Sample' : 'Gemini Vision (Exp.)'}
-                    </td>
-                    <td className="px-4 py-3.5 text-right font-mono tabular-nums text-primary-token">
-                      {a.summary.totalBuildings}
-                    </td>
-                    <td className="px-4 py-3.5 text-right font-mono tabular-nums text-[#F97316]">
-                      {a.summary.criticalCount}
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-accent-token">
-                        <span>Inspect</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {(() => {
+                  const q = searchQuery.trim().toLowerCase();
+                  const filteredRows = q
+                    ? assessments.filter(
+                        (a) =>
+                          a.title.toLowerCase().includes(q) ||
+                          a.sectorName.toLowerCase().includes(q) ||
+                          a.disasterType.toLowerCase().includes(q)
+                      )
+                    : assessments;
+
+                  if (filteredRows.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={6} className="px-5 py-8 text-center text-sm text-muted-token">
+                          No assessments match &ldquo;{searchQuery.trim()}&rdquo;.
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  return filteredRows.map((a) => (
+                    <tr
+                      key={a.id}
+                      onClick={() => navigate(`/analysis/${a.id}`)}
+                      className="cursor-pointer transition-colors hover:surface-elevated"
+                    >
+                      <td className="px-5 py-3.5">
+                        <p className="font-medium text-primary-token">{a.title}</p>
+                        <p className="text-xs text-muted-token">{a.sectorName}</p>
+                      </td>
+                      <td className="px-4 py-3.5 capitalize text-secondary-token">{a.disasterType}</td>
+                      <td className="px-4 py-3.5 text-xs text-muted-token">
+                        {a.isDemoData ? 'Demo Sample' : 'Gemini Vision (Exp.)'}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-mono tabular-nums text-primary-token">
+                        {a.summary.totalBuildings}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-mono tabular-nums text-[#F97316]">
+                        {a.summary.criticalCount}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-accent-token">
+                          <span>Inspect</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </span>
+                      </td>
+                    </tr>
+                  ));
+                })()}
               </tbody>
             </table>
           </div>

@@ -34,13 +34,23 @@ function loadImageAsBlock(urlOrDataUrl: string): ImageBlock | null {
 
   // Only allow resolving safe relative /src/assets/images/ files strictly confined inside that dir
   if (urlOrDataUrl.startsWith('/src/assets/images/')) {
-    const baseDir = path.resolve(process.cwd(), 'src', 'assets', 'images');
-    const candidate = path.resolve(process.cwd(), urlOrDataUrl.slice(1));
-    if (!candidate.startsWith(baseDir + path.sep)) return null;
-    if (!fs.existsSync(candidate)) return null;
-    const ext = path.extname(candidate).toLowerCase();
-    const mimeType = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
-    return { mimeType, base64: fs.readFileSync(candidate).toString('base64') };
+    const rel = urlOrDataUrl.slice(1);
+    const candidateRoots = [
+      path.resolve(process.cwd(), 'src', 'assets', 'images'),
+      path.resolve(process.cwd(), 'dist', 'src', 'assets', 'images'),
+    ];
+    for (let i = 0; i < candidateRoots.length; i++) {
+      const baseDir = candidateRoots[i];
+      const prefix = i === 0 ? rel : path.join('dist', rel);
+      const candidate = path.resolve(process.cwd(), prefix);
+      if (!candidate.startsWith(baseDir + path.sep)) continue;
+      if (fs.existsSync(candidate)) {
+        const ext = path.extname(candidate).toLowerCase();
+        const mimeType = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+        return { mimeType, base64: fs.readFileSync(candidate).toString('base64') };
+      }
+    }
+    return null;
   }
 
   return null;

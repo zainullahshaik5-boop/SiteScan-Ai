@@ -1,19 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { api, ApiError } from '../services/api';
+import { api, ApiError, isStaticDemoMode, subscribeStaticDemoMode } from '../services/api';
 import { BrandMark, SafeImage } from '../components/ui/Common';
 import { GROUND_VERIFICATION_DISCLAIMER } from '../types/domain';
 
 const SAVED_EMAIL_KEY = 'sitescan_remembered_email';
 const LOGIN_BACKDROP = '/src/assets/images/sat_login_backdrop_1798002340943.jpg';
 
+function resolveSafeRedirect(from: unknown): string {
+  if (typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && from !== '/login') {
+    return from;
+  }
+  return '/overview';
+}
+
 export function LoginPage() {
   const { login, register, isAuthenticated } = useAuth();
   const { notify } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTarget = resolveSafeRedirect((location.state as { from?: unknown } | null)?.from);
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [allowRegistration, setAllowRegistration] = useState(true);
@@ -31,16 +40,25 @@ export function LoginPage() {
   const [rememberEmail, setRememberEmail] = useState(() => Boolean(email));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [staticDemo, setStaticDemo] = useState(() => isStaticDemoMode());
 
   useEffect(() => {
-    if (isAuthenticated) navigate('/overview', { replace: true });
-  }, [isAuthenticated, navigate]);
+    if (isAuthenticated) navigate(redirectTarget, { replace: true });
+  }, [isAuthenticated, navigate, redirectTarget]);
 
   useEffect(() => {
+    const unsubscribe = subscribeStaticDemoMode((active) => setStaticDemo(active));
     void api
       .authConfig()
-      .then((res) => setAllowRegistration(res.allowRegistration))
-      .catch(() => setAllowRegistration(false));
+      .then((res) => {
+        setAllowRegistration(res.allowRegistration);
+        setStaticDemo(isStaticDemoMode());
+      })
+      .catch(() => {
+        setAllowRegistration(false);
+        setStaticDemo(isStaticDemoMode());
+      });
+    return unsubscribe;
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -79,12 +97,24 @@ export function LoginPage() {
     try {
       if (mode === 'login') {
         await login(trimmedEmail, password);
-        notify('Welcome back', 'Signed in to SiteScan-AI workspace.', 'success');
+        notify(
+          'Welcome back',
+          isStaticDemoMode()
+            ? 'Signed in using local browser Demo Mode (no backend server detected on this host).'
+            : 'Signed in to SiteScan-AI workspace.',
+          'success'
+        );
       } else {
         await register({ name: name.trim(), email: trimmedEmail, password, organization });
-        notify('Account created', 'Welcome to SiteScan-AI.', 'success');
+        notify(
+          'Account created',
+          isStaticDemoMode()
+            ? 'Account created in local browser Demo Mode (no backend server detected on this host).'
+            : 'Welcome to SiteScan-AI.',
+          'success'
+        );
       }
-      navigate('/overview', { replace: true });
+      navigate(redirectTarget, { replace: true });
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -177,6 +207,12 @@ export function LoginPage() {
               : 'Register for local coordination access. Admin roles are provisioned separately.'}
           </p>
 
+          {staticDemo && (
+            <div className="mt-4 rounded-lg border border-[#36D6F5]/30 bg-[#36D6F5]/10 px-3.5 py-2.5 text-xs text-sky-900 dark:text-[#BAE6FD]">
+              Live backend API was not detected on this host. Sign-in uses local browser Demo Mode with the demo accounts below.
+            </div>
+          )}
+
           {allowRegistration && (
             <div className="mt-6 flex gap-1 rounded-lg surface-elevated p-1">
               <button
@@ -221,7 +257,10 @@ export function LoginPage() {
                     id="name"
                     type="text"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (error) setError(null);
+                    }}
                     placeholder="Jordan Alvarez"
                     className="w-full rounded-lg border border-hairline surface-canvas px-3.5 py-2.5 text-sm text-primary-token placeholder:text-muted-token focus:border-[#36D6F5] focus:outline-none"
                     required
@@ -238,7 +277,10 @@ export function LoginPage() {
                     id="organization"
                     type="text"
                     value={organization}
-                    onChange={(e) => setOrganization(e.target.value)}
+                    onChange={(e) => {
+                      setOrganization(e.target.value);
+                      if (error) setError(null);
+                    }}
                     placeholder="Regional Relief Coordination"
                     className="w-full rounded-lg border border-hairline surface-canvas px-3.5 py-2.5 text-sm text-primary-token placeholder:text-muted-token focus:border-[#36D6F5] focus:outline-none"
                   />
@@ -255,7 +297,10 @@ export function LoginPage() {
                 type="email"
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder="name@organization.org"
                 className="w-full rounded-lg border border-hairline surface-canvas px-3.5 py-2.5 text-sm text-primary-token placeholder:text-muted-token focus:border-[#36D6F5] focus:outline-none"
                 required
@@ -275,7 +320,10 @@ export function LoginPage() {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError(null);
+                  }}
                   placeholder={mode === 'register' ? 'Minimum 8 characters' : 'Enter your password'}
                   className="w-full rounded-lg border border-hairline surface-canvas px-3.5 py-2.5 pr-10 text-sm text-primary-token placeholder:text-muted-token focus:border-[#36D6F5] focus:outline-none"
                   required

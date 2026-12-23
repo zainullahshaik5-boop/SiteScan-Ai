@@ -1,9 +1,10 @@
-import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { AppShell } from './layouts/AppShell';
+import { IntroSequence, shouldPlayIntro } from './components/IntroSequence';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { NewAssessmentPage } from './pages/NewAssessmentPage';
@@ -18,8 +19,9 @@ import { SettingsPage } from './pages/SettingsPage';
 
 function ProtectedShell({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
+  const location = useLocation();
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: `${location.pathname}${location.search}` }} replace />;
   }
   return <AppShell>{children}</AppShell>;
 }
@@ -28,6 +30,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/dashboard" element={<Navigate to="/overview" replace />} />
       <Route
         path="/overview"
         element={
@@ -123,12 +126,21 @@ function AppRoutes() {
 }
 
 export default function App() {
+  const [showIntro, setShowIntro] = useState<boolean>(() => shouldPlayIntro());
+
+  useEffect(() => {
+    const onReplay = () => setShowIntro(true);
+    window.addEventListener('sitescan:replay-intro', onReplay);
+    return () => window.removeEventListener('sitescan:replay-intro', onReplay);
+  }, []);
+
   return (
     <ThemeProvider>
       <ToastProvider>
         <AuthProvider>
           <BrowserRouter>
             <AppRoutes />
+            {showIntro && <IntroSequence onComplete={() => setShowIntro(false)} />}
           </BrowserRouter>
         </AuthProvider>
       </ToastProvider>

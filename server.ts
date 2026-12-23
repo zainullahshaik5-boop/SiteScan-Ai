@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
   appendActivity,
@@ -34,6 +35,8 @@ import type {
 } from './src/types/domain.ts';
 import { GROUND_VERIFICATION_DISCLAIMER } from './src/types/domain.ts';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT ?? 3000);
 const MAX_UPLOAD_CHARS = 12 * 1024 * 1024; // ~9MB binary image as base64 data URL
 
@@ -99,10 +102,38 @@ const updateSettingsSchema = z.object({
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '16mb' }));
+
+  // Optional strict CORS for split frontend/backend deployments (never wildcard on auth routes)
+  const allowedOrigin = process.env.ALLOWED_ORIGIN?.trim();
+  if (allowedOrigin) {
+    const origins = allowedOrigin
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
+    app.use('/api', (req, res, next) => {
+      const origin = req.headers.origin;
+      if (origin && origins.includes(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+      }
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+      next();
+    });
+  }
 
   // Ensure DB initializes cleanly
   loadDb();
+
+  app.get('/healthz', (_req, res) => {
+    res.status(200).send('ok');
+  });
 
   // --- Public health endpoint ---
   app.get('/api/health', (_req, res) => {
@@ -900,8 +931,16 @@ async function startServer() {
     res.json({ settings: db.settings });
   });
 
+  // Return real JSON 404 for unknown API endpoints instead of falling through to SPA HTML
+  app.all('/api/*', (req, res) => {
+    res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.path}` });
+  });
+
   // Serve Vite middlewares in dev, static dist in production
   const isProd = process.env.NODE_ENV === 'production';
+  const distDir = path.resolve(__dirname, 'dist');
+  const distIndex = path.join(distDir, 'index.html');
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -909,18 +948,23 @@ async function startServer() {
       appType: 'spa',
     });
     app.use(vite.middlewares);
+  } else if (fs.existsSync(distIndex)) {
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req, res) => {
+      // Do not mask missing static assets (JS/CSS/images/fonts) as HTML
+      if (/\.[a-zA-Z0-9]{2,8}$/.test(req.path)) {
+        res.status(404).send('Asset not found');
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(distIndex);
+    });
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distDir, 'index.html'));
-      });
-    }
+    console.error(`Production build missing at ${distIndex}. Run "npm run build" before starting.`);
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SiteScan-AI server running on http://localhost:${PORT}`);
+    console.log(`SiteScan-AI server running on http://localhost:${PORT} (${isProd ? 'production' : 'development'})`);
   });
 }
 

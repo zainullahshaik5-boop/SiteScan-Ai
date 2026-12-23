@@ -8,9 +8,11 @@ import {
   FolderPlus,
   Maximize2,
   RotateCcw,
+  Trash2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../services/api';
 import type { Assessment, BuildingPolygon, DamageClass } from '../types/domain';
@@ -24,7 +26,9 @@ const DAMAGE_ORDER: DamageClass[] = ['no_damage', 'minor_damage', 'major_damage'
 export function DamageAnalysisPage() {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { notify } = useToast();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [selectedAssessment, setSelectedAssessment] = useState<Assessment | null>(null);
@@ -137,6 +141,29 @@ export function DamageAnalysisPage() {
     }
   };
 
+  const canDeleteSelected = Boolean(
+    selectedAssessment && (user?.role === 'admin' || selectedAssessment.createdBy === user?.id)
+  );
+
+  const handleDeleteAssessment = async () => {
+    if (!selectedAssessment) return;
+    try {
+      await api.deleteAssessment(selectedAssessment.id);
+      const remaining = assessments.filter((a) => a.id !== selectedAssessment.id);
+      setAssessments(remaining);
+      setConfirmDelete(false);
+      notify('Assessment removed', `${selectedAssessment.title} was deleted.`, 'info');
+      if (remaining[0]) {
+        navigate(`/analysis/${remaining[0].id}`, { replace: true });
+      } else {
+        setSelectedAssessment(null);
+        navigate('/analysis', { replace: true });
+      }
+    } catch (err) {
+      notify('Delete failed', err instanceof Error ? err.message : 'Try again.', 'error');
+    }
+  };
+
   const renderPolygonOverlay = (polygons: BuildingPolygon[]) => (
     <svg
       viewBox="0 0 1000 1000"
@@ -224,6 +251,35 @@ export function DamageAnalysisPage() {
               <FileBarChart2 className="h-3.5 w-3.5" />
               <span>Export</span>
             </button>
+            {canDeleteSelected && !confirmDelete && (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-hairline surface-card px-3 py-2 text-xs font-medium text-muted-token hover:border-[#EF4444]/50 hover:text-[#EF4444] whitespace-nowrap"
+                aria-label="Delete assessment"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete</span>
+              </button>
+            )}
+            {canDeleteSelected && confirmDelete && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteAssessment()}
+                  className="rounded-lg bg-[#EF4444] px-3 py-2 text-xs font-semibold text-white whitespace-nowrap"
+                >
+                  Confirm Delete
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="rounded-lg border border-hairline px-2.5 py-2 text-xs text-muted-token hover:text-primary-token whitespace-nowrap"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
           </>
         }
       />

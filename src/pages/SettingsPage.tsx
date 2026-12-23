@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Moon, Save, Sun } from 'lucide-react';
+import { Moon, Play, Save, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
@@ -102,6 +102,16 @@ export function SettingsPage() {
               >
                 <Sun className="h-4 w-4" />
                 <span>Light Slate</span>
+              </button>
+            </div>
+            <div className="border-t border-hairline pt-4">
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('sitescan:replay-intro'))}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-hairline surface-elevated px-4 py-2.5 text-xs font-medium text-primary-token hover:border-[#36D6F5]/50 transition-colors"
+              >
+                <Play className="h-3.5 w-3.5 text-accent-token" />
+                <span>Replay Opening Intro Animation</span>
               </button>
             </div>
           </div>
