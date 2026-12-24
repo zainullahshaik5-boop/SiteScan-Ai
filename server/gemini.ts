@@ -3,21 +3,56 @@ import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 import type { BuildingPolygon, DamageClass, DisasterType } from '../src/types/domain.ts';
 
-const apiKey = process.env.GEMINI_API_KEY?.trim() ?? '';
-
-export function isGeminiConfigured(): boolean {
-  return apiKey.length > 0 && apiKey !== 'MY_GEMINI_API_KEY';
+function getApiKey(): string {
+  return process.env.GEMINI_API_KEY?.trim() ?? '';
 }
 
+export function isGeminiConfigured(): boolean {
+  const key = getApiKey();
+  return key.length > 0 && key !== 'MY_GEMINI_API_KEY';
+}
+
+let cachedKey = '';
 let sharedAi: GoogleGenAI | null = null;
 function getAiClient(): GoogleGenAI {
-  if (!sharedAi) {
+  const key = getApiKey();
+  if (!sharedAi || cachedKey !== key) {
+    cachedKey = key;
     sharedAi = new GoogleGenAI({
-      apiKey,
+      apiKey: key,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
   }
   return sharedAi;
+}
+
+export async function verifyGeminiConnection(): Promise<{
+  ok: true;
+  model: string;
+  latencyMs: number;
+  checkedAt: string;
+}> {
+  if (!isGeminiConfigured()) {
+    throw new Error('GEMINI_API_KEY is not configured on the backend server.');
+  }
+  const started = Date.now();
+  const ai = getAiClient();
+  const interaction = await ai.interactions.create({
+    model: 'gemini-helium',
+    input: 'Reply with exactly OK.',
+    generation_config: { thinking_level: 'minimal' },
+    store: false,
+  });
+  const reply = interaction.output_text?.trim() ?? '';
+  if (!reply) {
+    throw new Error('Gemini API responded without text output.');
+  }
+  return {
+    ok: true,
+    model: 'gemini-helium',
+    latencyMs: Date.now() - started,
+    checkedAt: new Date().toISOString(),
+  };
 }
 
 interface ImageBlock {

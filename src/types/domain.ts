@@ -164,6 +164,17 @@ export interface ModelMetricsPayload {
     f1Score: number | null;
     sampleCount: number | null;
   }>;
+  workspaceStats?: {
+    totalAssessments: number;
+    geminiVisionRuns: number;
+    demoRuns: number;
+    totalBuildings: number;
+    reviewedBuildings: number;
+    flaggedBuildings: number;
+    meanConfidence: number | null;
+    observedClassCounts: Record<DamageClass, number>;
+    observedDisasterCounts: Record<DisasterType, number>;
+  };
   notes: string[];
 }
 

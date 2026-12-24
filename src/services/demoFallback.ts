@@ -477,38 +477,85 @@ export const demoFallback = {
     return { assessment, disclaimer: GROUND_VERIFICATION_DISCLAIMER };
   },
 
-  getModelMetrics: (): ModelMetricsPayload => ({
-    architecture: 'Siamese ResNet34 U-Net (Target Architecture)',
-    dataset: 'xBD / xView2 Building Damage Assessment Benchmark',
-    pytorchWeightsLoaded: false,
-    evaluationStatus: 'Not Yet Evaluated',
-    demoModeActive: true,
-    geminiVisionConfigured: false,
-    classes: ['no_damage', 'minor_damage', 'major_damage', 'destroyed'],
-    metrics: {
-      accuracy: null,
-      precision: null,
-      recall: null,
-      f1Score: null,
-      meanIoU: null,
-    },
-    perClassMetrics: [
-      { damageClass: 'no_damage', label: 'No Damage', precision: null, recall: null, f1Score: null, support: null },
-      { damageClass: 'minor_damage', label: 'Minor Damage', precision: null, recall: null, f1Score: null, support: null },
-      { damageClass: 'major_damage', label: 'Major Damage', precision: null, recall: null, f1Score: null, support: null },
-      { damageClass: 'destroyed', label: 'Destroyed', precision: null, recall: null, f1Score: null, support: null },
-    ],
-    disasterCategoryEvaluation: [
-      { disasterType: 'flood', label: 'Flood', status: 'Not Yet Evaluated', f1Score: null, sampleCount: null },
-      { disasterType: 'storm', label: 'Wind / Storm', status: 'Not Yet Evaluated', f1Score: null, sampleCount: null },
-      { disasterType: 'earthquake', label: 'Earthquake', status: 'Not Yet Evaluated', f1Score: null, sampleCount: null },
-      { disasterType: 'wildfire', label: 'Wildfire', status: 'Not Yet Evaluated', f1Score: null, sampleCount: null },
-    ],
-    notes: [
-      'Running in Static Browser Demo Mode because no live backend API is mounted on this host.',
-      'No trained PyTorch Siamese ResNet34 U-Net checkpoint is loaded. Evaluation metrics remain withheld.',
-    ],
-  }),
+  getModelMetrics: (): ModelMetricsPayload => {
+    const observedClassCounts = {
+      no_damage: 0,
+      minor_damage: 0,
+      major_damage: 0,
+      destroyed: 0,
+    };
+    const observedDisasterCounts = {
+      flood: 0,
+      storm: 0,
+      earthquake: 0,
+      wildfire: 0,
+      other: 0,
+    };
+    let totalBuildings = 0;
+    let reviewedBuildings = 0;
+    let flaggedBuildings = 0;
+    let confSum = 0;
+    let geminiVisionRuns = 0;
+    let demoRuns = 0;
+
+    for (const a of localAssessments) {
+      if (a.analysisMode === 'gemini_vision') geminiVisionRuns += 1;
+      else demoRuns += 1;
+      observedDisasterCounts[a.disasterType] = (observedDisasterCounts[a.disasterType] ?? 0) + 1;
+      for (const p of a.polygons) {
+        totalBuildings += 1;
+        confSum += p.confidence;
+        observedClassCounts[p.damageClass] = (observedClassCounts[p.damageClass] ?? 0) + 1;
+        if (p.verificationStatus === 'reviewed') reviewedBuildings += 1;
+        if (p.verificationStatus === 'flagged_for_ground_check') flaggedBuildings += 1;
+      }
+    }
+
+    return {
+      architecture: 'Siamese ResNet34 U-Net (Target Architecture)',
+      dataset: 'xBD / xView2 Building Damage Assessment Benchmark',
+      pytorchWeightsLoaded: false,
+      evaluationStatus: 'Not Yet Evaluated',
+      demoModeActive: true,
+      geminiVisionConfigured: false,
+      classes: ['no_damage', 'minor_damage', 'major_damage', 'destroyed'],
+      metrics: {
+        accuracy: null,
+        precision: null,
+        recall: null,
+        f1Score: null,
+        meanIoU: null,
+      },
+      perClassMetrics: [
+        { damageClass: 'no_damage', label: 'No Damage', precision: null, recall: null, f1Score: null, support: null },
+        { damageClass: 'minor_damage', label: 'Minor Damage', precision: null, recall: null, f1Score: null, support: null },
+        { damageClass: 'major_damage', label: 'Major Damage', precision: null, recall: null, f1Score: null, support: null },
+        { damageClass: 'destroyed', label: 'Destroyed', precision: null, recall: null, f1Score: null, support: null },
+      ],
+      disasterCategoryEvaluation: [
+        { disasterType: 'flood', label: 'Flood', status: 'Not Yet Evaluated', f1Score: null, sampleCount: null },
+        { disasterType: 'storm', label: 'Wind / Storm', status: 'Not Yet Evaluated', f1Score: null, sampleCount: null },
+        { disasterType: 'earthquake', label: 'Earthquake', status: 'Not Yet Evaluated', f1Score: null, sampleCount: null },
+        { disasterType: 'wildfire', label: 'Wildfire', status: 'Not Yet Evaluated', f1Score: null, sampleCount: null },
+      ],
+      workspaceStats: {
+        totalAssessments: localAssessments.length,
+        geminiVisionRuns,
+        demoRuns,
+        totalBuildings,
+        reviewedBuildings,
+        flaggedBuildings,
+        meanConfidence: totalBuildings > 0 ? Number((confSum / totalBuildings).toFixed(3)) : null,
+        observedClassCounts,
+        observedDisasterCounts,
+      },
+      notes: [
+        'This static host (e.g. Netlify without a connected backend URL) cannot hold server-side Gemini keys. Connect VITE_API_BASE_URL to your live backend server with GEMINI_API_KEY configured to enable Gemini Vision.',
+        'No trained PyTorch Siamese ResNet34 U-Net checkpoint is loaded. Held-out benchmark metrics remain intentionally withheld.',
+        'Observed workspace counts above reflect your local assessments only and are not benchmark accuracy scores.',
+      ],
+    };
+  },
 
   getPriorityZones: (): {
     zones: PriorityZone[];

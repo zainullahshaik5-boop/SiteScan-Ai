@@ -13,7 +13,11 @@ import {
   SAMPLE_IMAGE_PAIRS,
   saveDb,
 } from './server/db.ts';
-import { analyzePairWithGemini, isGeminiConfigured } from './server/gemini.ts';
+import {
+  analyzePairWithGemini,
+  isGeminiConfigured,
+  verifyGeminiConnection,
+} from './server/gemini.ts';
 import type {
   Assessment,
   BatchItem,
@@ -401,6 +405,40 @@ async function startServer() {
 
   // --- Model Metrics (Strictly Honest — Zero Fabricated Scores) ---
   app.get('/api/model/metrics', (_req, res) => {
+    const db = loadDb();
+    const observedClassCounts = {
+      no_damage: 0,
+      minor_damage: 0,
+      major_damage: 0,
+      destroyed: 0,
+    };
+    const observedDisasterCounts = {
+      flood: 0,
+      storm: 0,
+      earthquake: 0,
+      wildfire: 0,
+      other: 0,
+    };
+    let totalBuildings = 0;
+    let reviewedBuildings = 0;
+    let flaggedBuildings = 0;
+    let confSum = 0;
+    let geminiVisionRuns = 0;
+    let demoRuns = 0;
+
+    for (const a of db.assessments) {
+      if (a.analysisMode === 'gemini_vision') geminiVisionRuns += 1;
+      else demoRuns += 1;
+      observedDisasterCounts[a.disasterType] = (observedDisasterCounts[a.disasterType] ?? 0) + 1;
+      for (const p of a.polygons) {
+        totalBuildings += 1;
+        confSum += p.confidence;
+        observedClassCounts[p.damageClass] = (observedClassCounts[p.damageClass] ?? 0) + 1;
+        if (p.verificationStatus === 'reviewed') reviewedBuildings += 1;
+        if (p.verificationStatus === 'flagged_for_ground_check') flaggedBuildings += 1;
+      }
+    }
+
     const payload: ModelMetricsPayload = {
       architecture: 'Siamese ResNet34 U-Net (Target Architecture)',
       dataset: 'xBD / xView2 Building Damage Assessment Benchmark',
@@ -428,14 +466,42 @@ async function startServer() {
         { disasterType: 'earthquake', label: 'Earthquake', status: 'Not Yet Evaluated', f1Score: null, sampleCount: null },
         { disasterType: 'wildfire', label: 'Wildfire', status: 'Not Yet Evaluated', f1Score: null, sampleCount: null },
       ],
+      workspaceStats: {
+        totalAssessments: db.assessments.length,
+        geminiVisionRuns,
+        demoRuns,
+        totalBuildings,
+        reviewedBuildings,
+        flaggedBuildings,
+        meanConfidence: totalBuildings > 0 ? Number((confSum / totalBuildings).toFixed(3)) : null,
+        observedClassCounts,
+        observedDisasterCounts,
+      },
       notes: [
         'No trained PyTorch Siamese ResNet34 U-Net checkpoint is loaded in this web container.',
         'Precision, recall, F1-score, IoU, and confusion-matrix counts are intentionally withheld until verified evaluation artifacts are produced on a held-out xBD split.',
-        'When GEMINI_API_KEY is configured, users may run experimental multimodal Vision analysis via the server-side Gemini endpoint, clearly distinguished from trained segmentation weights.',
+        'Observed workspace counts above reflect your saved assessments only and are not benchmark accuracy scores.',
+        'When GEMINI_API_KEY is configured on the backend server, users can run live multimodal Vision analysis via the server-side Gemini endpoint (model: gemini-helium).',
       ],
     };
 
     res.json(payload);
+  });
+
+  app.post('/api/model/verify-gemini', async (_req, res) => {
+    if (!isGeminiConfigured()) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured on the backend server.',
+      });
+      return;
+    }
+    try {
+      const result = await verifyGeminiConnection();
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to reach Gemini API.';
+      res.status(502).json({ error: message });
+    }
   });
 
   // --- Priority Zones ---

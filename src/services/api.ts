@@ -240,6 +240,12 @@ export const api = {
   getModelMetrics: () =>
     request<ModelMetricsPayload>('/api/model/metrics', {}, () => demoFallback.getModelMetrics()),
 
+  verifyGemini: () =>
+    request<{ ok: true; model: string; latencyMs: number; checkedAt: string }>(
+      '/api/model/verify-gemini',
+      { method: 'POST' }
+    ),
+
   getPriorityZones: () =>
     request<{
       zones: PriorityZone[];
