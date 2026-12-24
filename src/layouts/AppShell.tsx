@@ -10,7 +10,6 @@ import {
   Keyboard,
   Layers,
   LayoutDashboard,
-  LogOut,
   Map as MapIcon,
   Menu,
   Moon,
@@ -25,7 +24,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { useToast } from '../context/ToastContext';
 import { api } from '../services/api';
 import type { ActivityEvent } from '../types/domain';
 import { BrandMark } from '../components/ui/Common';
@@ -66,12 +64,10 @@ const ROUTE_TITLES: Record<string, string> = {
 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, health, logout, authProvider, emailVerified, resendVerification, refreshVerification } = useAuth();
+  const { user, health } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const { notify } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const [verifying, setVerifying] = useState(false);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -154,11 +150,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         // leave current list
       }
     }
-  };
-
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login');
   };
 
   const basePath = Object.keys(ROUTE_TITLES).find((p) => location.pathname.startsWith(p));
@@ -260,7 +251,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="border-t border-hairline p-3">
           {!collapsed && (
-            <div className="mb-2 rounded-lg px-3 py-2 surface-elevated">
+            <div className="rounded-lg px-3 py-2 surface-elevated">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-token">Model Status</span>
                 <span className="font-medium text-[#F97316]">Demo Mode</span>
@@ -270,17 +261,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </p>
             </div>
           )}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-token hover:surface-elevated hover:text-[#EF4444] transition-colors ${
-              collapsed ? 'justify-center px-0' : ''
-            }`}
-            title={collapsed ? 'Sign out' : undefined}
-          >
-            <LogOut className="h-4 w-4 shrink-0" />
-            {!collapsed && <span>Sign Out</span>}
-          </button>
         </div>
       </motion.aside>
 
@@ -333,14 +313,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ))}
             </nav>
             <div className="border-t border-hairline p-3">
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-token hover:surface-elevated hover:text-[#EF4444]"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>Sign Out</span>
-              </button>
+              <div className="rounded-lg px-3 py-2 surface-elevated">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-token">Model Status</span>
+                  <span className="font-medium text-[#F97316]">Demo Mode</span>
+                </div>
+                <p className="mt-1 text-[11px] text-muted-token leading-snug">
+                  API {health?.status === 'ok' ? 'Connected' : 'Offline'} · Weights unloaded
+                </p>
+              </div>
             </div>
             </motion.aside>
           </motion.div>
@@ -471,56 +452,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
-
-        {authProvider === 'firebase' && !emailVerified && (
-          <div className="no-print border-b border-[#F97316]/30 bg-[#F97316]/10 px-4 py-2.5 sm:px-6">
-            <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 text-xs text-primary-token">
-              <span>
-                Verify your email address (<strong>{user?.email}</strong>) to unlock cloud profile and Firestore saves.
-              </span>
-              <div className="flex items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  disabled={verifying}
-                  onClick={async () => {
-                    setVerifying(true);
-                    try {
-                      await resendVerification();
-                      notify('Verification sent', 'Check your inbox for the verification link.', 'success');
-                    } catch (err) {
-                      notify('Could not resend', err instanceof Error ? err.message : 'Please try again shortly.', 'error');
-                    } finally {
-                      setVerifying(false);
-                    }
-                  }}
-                  className="font-semibold text-[#F97316] hover:underline whitespace-nowrap"
-                >
-                  Resend email
-                </button>
-                <button
-                  type="button"
-                  disabled={verifying}
-                  onClick={async () => {
-                    setVerifying(true);
-                    try {
-                      const ok = await refreshVerification();
-                      if (ok) {
-                        notify('Email verified', 'Your cloud profile is now synced with Firestore.', 'success');
-                      } else {
-                        notify('Not verified yet', 'Click the link in your email first, then refresh.', 'info');
-                      }
-                    } finally {
-                      setVerifying(false);
-                    }
-                  }}
-                  className="font-semibold text-accent-token hover:underline whitespace-nowrap"
-                >
-                  I&apos;ve verified
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         <motion.main
           key={location.pathname}

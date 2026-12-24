@@ -9,21 +9,10 @@ import {
   appendActivity,
   computePriorityZones,
   computeSummary,
-  createUser,
-  findUserByEmail,
   loadDb,
   SAMPLE_IMAGE_PAIRS,
   saveDb,
-  toPublicUser,
 } from './server/db.ts';
-import {
-  requireAuth,
-  requireRole,
-  revokeAuthToken,
-  signAuthToken,
-  verifyPassword,
-  type AuthedRequest,
-} from './server/auth.ts';
 import { analyzePairWithGemini, isGeminiConfigured } from './server/gemini.ts';
 import type {
   Assessment,
@@ -40,6 +29,12 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT ?? 3000);
 const MAX_UPLOAD_CHARS = 12 * 1024 * 1024; // ~9MB binary image as base64 data URL
 
+const WORKSPACE_ACTOR = {
+  id: 'workspace',
+  name: 'Operations Desk',
+  email: 'workspace@sitescan.local',
+};
+
 function isValidImageRef(url: string): boolean {
   if (url.startsWith('/src/assets/images/')) {
     return !url.includes('..') && /\.(jpg|jpeg|png|webp)$/i.test(url);
@@ -52,18 +47,6 @@ function isValidImageRef(url: string): boolean {
   }
   return false;
 }
-
-const loginSchema = z.object({
-  email: z.string().trim().email(),
-  password: z.string().min(1),
-});
-
-const registerSchema = z.object({
-  name: z.string().trim().min(2).max(80),
-  email: z.string().trim().email(),
-  password: z.string().min(8).max(128),
-  organization: z.string().trim().max(120).optional(),
-});
 
 const predictSchema = z.object({
   title: z.string().min(2).max(140),
@@ -151,113 +134,39 @@ async function startServer() {
         assessments: db.assessments.length,
         batches: db.batches.length,
         users: db.users.length,
+        activity: db.activity.length,
       },
     });
   });
 
-  // --- Public auth config (tells login page if registration is allowed) ---
-  app.get('/api/auth/config', (_req, res) => {
+  // --- Workspace summary ---
+  app.get('/api/workspace', (_req, res) => {
     const db = loadDb();
-    res.json({ allowRegistration: db.settings.allowRegistration });
-  });
-
-  // --- Authentication ---
-  app.post('/api/auth/login', (req, res) => {
-    const parsed = loginSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Please enter a valid email address and password.' });
-      return;
-    }
-
-    const db = loadDb();
-    const user = findUserByEmail(db, parsed.data.email);
-    if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
-      res.status(401).json({ error: 'Invalid email or password.' });
-      return;
-    }
-
-    const { token, expiresAt } = signAuthToken(user.id, user.email, user.role);
-    appendActivity(db, {
-      action: 'Signed in',
-      detail: `${user.name} (${user.role}) authenticated to the workspace.`,
-      actorName: user.name,
-      category: 'auth',
+    res.json({
+      status: 'ok',
+      persistence: 'file_store_ready',
+      actor: {
+        ...WORKSPACE_ACTOR,
+        role: 'admin',
+        organization: db.settings.organizationName,
+      },
+      settings: db.settings,
     });
-    saveDb(db);
-
-    res.json({ token, expiresAt, user: toPublicUser(user) });
-  });
-
-  app.post('/api/auth/register', (req, res) => {
-    const db = loadDb();
-    if (!db.settings.allowRegistration) {
-      res.status(403).json({ error: 'Self-registration is currently disabled by an administrator.' });
-      return;
-    }
-
-    const parsed = registerSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({
-        error: 'Provide a name, valid email, and a password of at least 8 characters.',
-      });
-      return;
-    }
-
-    if (findUserByEmail(db, parsed.data.email)) {
-      res.status(409).json({ error: 'An account with this email already exists.' });
-      return;
-    }
-
-    const newUser = createUser(db, {
-      name: parsed.data.name,
-      email: parsed.data.email,
-      password: parsed.data.password,
-      organization: parsed.data.organization,
-      role: 'coordinator',
-    });
-
-    const { token, expiresAt } = signAuthToken(newUser.id, newUser.email, newUser.role);
-    appendActivity(db, {
-      action: 'Account registered',
-      detail: `New coordinator account created for ${newUser.email}.`,
-      actorName: newUser.name,
-      category: 'auth',
-    });
-    saveDb(db);
-
-    res.status(201).json({ token, expiresAt, user: toPublicUser(newUser) });
-  });
-
-  app.post('/api/auth/logout', requireAuth, (req: AuthedRequest, res) => {
-    if (req.rawToken) {
-      revokeAuthToken(req.rawToken);
-    }
-    res.json({ ok: true });
-  });
-
-  app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
-    const db = loadDb();
-    const user = db.users.find((u) => u.id === req.auth?.sub);
-    if (!user) {
-      res.status(401).json({ error: 'Account no longer exists.' });
-      return;
-    }
-    res.json({ user: toPublicUser(user) });
   });
 
   // --- Sample Imagery ---
-  app.get('/api/images/samples', requireAuth, (_req, res) => {
+  app.get('/api/images/samples', (_req, res) => {
     res.json({ samples: SAMPLE_IMAGE_PAIRS });
   });
 
   // --- Activity Timeline ---
-  app.get('/api/activity', requireAuth, (_req, res) => {
+  app.get('/api/activity', (_req, res) => {
     const db = loadDb();
     res.json({ activity: db.activity.slice(0, 25) });
   });
 
   // --- Assessments CRUD ---
-  app.get('/api/assessments', requireAuth, (req, res) => {
+  app.get('/api/assessments', (req, res) => {
     const db = loadDb();
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     const disaster = typeof req.query.disaster === 'string' ? req.query.disaster : 'all';
@@ -279,7 +188,7 @@ async function startServer() {
     res.json({ assessments: items, total: items.length });
   });
 
-  app.get('/api/assessments/:id', requireAuth, (req, res) => {
+  app.get('/api/assessments/:id', (req, res) => {
     const db = loadDb();
     const found = db.assessments.find((a) => a.id === req.params.id);
     if (!found) {
@@ -289,14 +198,8 @@ async function startServer() {
     res.json({ assessment: found });
   });
 
-  app.post('/api/assessments', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/assessments', (req, res) => {
     const db = loadDb();
-    const user = db.users.find((u) => u.id === req.auth?.sub);
-    if (!user) {
-      res.status(401).json({ error: 'User not found.' });
-      return;
-    }
-
     const parsed = predictSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid assessment payload.', details: parsed.error.flatten() });
@@ -330,8 +233,8 @@ async function startServer() {
       isDemoData: true,
       confidenceThreshold: parsed.data.confidenceThreshold,
       status: 'needs_review',
-      createdBy: user.id,
-      createdByName: user.name,
+      createdBy: WORKSPACE_ACTOR.id,
+      createdByName: WORKSPACE_ACTOR.name,
       createdAt: now,
       updatedAt: now,
       notes: parsed.data.notes?.trim() || 'Created via manual assessment record (Demo Mode).',
@@ -343,7 +246,7 @@ async function startServer() {
     appendActivity(db, {
       action: 'Assessment created',
       detail: `${assessment.title} saved with ${polygons.length} preliminary regions.`,
-      actorName: user.name,
+      actorName: WORKSPACE_ACTOR.name,
       category: 'assessment',
     });
     saveDb(db);
@@ -351,7 +254,7 @@ async function startServer() {
     res.status(201).json({ assessment });
   });
 
-  app.delete('/api/assessments/:id', requireAuth, (req: AuthedRequest, res) => {
+  app.delete('/api/assessments/:id', (req, res) => {
     const db = loadDb();
     const idx = db.assessments.findIndex((a) => a.id === req.params.id);
     if (idx === -1) {
@@ -360,16 +263,11 @@ async function startServer() {
     }
 
     const target = db.assessments[idx];
-    if (req.auth?.role !== 'admin' && target.createdBy !== req.auth?.sub) {
-      res.status(403).json({ error: 'You can only delete assessments you created.' });
-      return;
-    }
-
     db.assessments.splice(idx, 1);
     appendActivity(db, {
       action: 'Assessment deleted',
       detail: `${target.title} was removed from the workspace.`,
-      actorName: req.auth?.email ?? 'User',
+      actorName: WORKSPACE_ACTOR.name,
       category: 'assessment',
     });
     saveDb(db);
@@ -377,7 +275,7 @@ async function startServer() {
   });
 
   // Update individual building polygon review status
-  app.patch('/api/assessments/:id/buildings/:buildingId', requireAuth, (req: AuthedRequest, res) => {
+  app.patch('/api/assessments/:id/buildings/:buildingId', (req, res) => {
     const db = loadDb();
     const assessment = db.assessments.find((a) => a.id === req.params.id);
     if (!assessment) {
@@ -408,14 +306,8 @@ async function startServer() {
   });
 
   // --- Predictions (Demo Mode OR real server-side Gemini Vision) ---
-  app.post('/api/predictions', requireAuth, async (req: AuthedRequest, res) => {
+  app.post('/api/predictions', async (req, res) => {
     const db = loadDb();
-    const user = db.users.find((u) => u.id === req.auth?.sub);
-    if (!user) {
-      res.status(401).json({ error: 'Account not found.' });
-      return;
-    }
-
     const parsed = predictSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid prediction request.', details: parsed.error.flatten() });
@@ -482,8 +374,8 @@ async function startServer() {
         status: polygons.some((p) => p.damageClass === 'destroyed' || p.damageClass === 'major_damage')
           ? 'needs_review'
           : 'completed',
-        createdBy: user.id,
-        createdByName: user.name,
+        createdBy: WORKSPACE_ACTOR.id,
+        createdByName: WORKSPACE_ACTOR.name,
         createdAt: now,
         updatedAt: now,
         notes: input.notes?.trim() ? `${input.notes.trim()} — ${summaryNote}` : summaryNote,
@@ -495,7 +387,7 @@ async function startServer() {
       appendActivity(db, {
         action: analysisMode === 'gemini_vision' ? 'Gemini Vision analysis run' : 'Demo analysis run',
         detail: `${assessment.title} identified ${polygons.length} preliminary building regions.`,
-        actorName: user.name,
+        actorName: WORKSPACE_ACTOR.name,
         category: 'assessment',
       });
       saveDb(db);
@@ -508,7 +400,7 @@ async function startServer() {
   });
 
   // --- Model Metrics (Strictly Honest — Zero Fabricated Scores) ---
-  app.get('/api/model/metrics', requireAuth, (_req, res) => {
+  app.get('/api/model/metrics', (_req, res) => {
     const payload: ModelMetricsPayload = {
       architecture: 'Siamese ResNet34 U-Net (Target Architecture)',
       dataset: 'xBD / xView2 Building Damage Assessment Benchmark',
@@ -547,7 +439,7 @@ async function startServer() {
   });
 
   // --- Priority Zones ---
-  app.get('/api/priority-zones', requireAuth, (_req, res) => {
+  app.get('/api/priority-zones', (_req, res) => {
     const db = loadDb();
     const zones = computePriorityZones(db.assessments, db.settings.priorityWeights);
     res.json({
@@ -664,7 +556,7 @@ async function startServer() {
     }, 850);
   }
 
-  app.get('/api/batches', requireAuth, (_req, res) => {
+  app.get('/api/batches', (_req, res) => {
     const db = loadDb();
     const batches = [...db.batches].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -672,7 +564,7 @@ async function startServer() {
     res.json({ batches });
   });
 
-  app.get('/api/batches/:id', requireAuth, (req, res) => {
+  app.get('/api/batches/:id', (req, res) => {
     const db = loadDb();
     const batch = db.batches.find((b) => b.id === req.params.id);
     if (!batch) {
@@ -682,14 +574,8 @@ async function startServer() {
     res.json({ batch });
   });
 
-  app.post('/api/batches', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/batches', (req, res) => {
     const db = loadDb();
-    const user = db.users.find((u) => u.id === req.auth?.sub);
-    if (!user) {
-      res.status(401).json({ error: 'Account not found.' });
-      return;
-    }
-
     const parsed = createBatchSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Provide a batch name and at least one sample pair.' });
@@ -716,7 +602,7 @@ async function startServer() {
       totalItems: items.length,
       completedItems: 0,
       failedItems: 0,
-      createdBy: user.id,
+      createdBy: WORKSPACE_ACTOR.id,
       createdAt: now,
       updatedAt: now,
       items,
@@ -726,7 +612,7 @@ async function startServer() {
     appendActivity(db, {
       action: 'Batch created',
       detail: `${batch.name} queued with ${batch.totalItems} pair(s) (${batch.mode === 'demo_sample' ? 'Demo Mode' : 'Gemini Vision'}).`,
-      actorName: user.name,
+      actorName: WORKSPACE_ACTOR.name,
       category: 'batch',
     });
     saveDb(db);
@@ -735,7 +621,7 @@ async function startServer() {
     res.status(201).json({ batch });
   });
 
-  app.post('/api/batches/:id/action', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/batches/:id/action', (req, res) => {
     const db = loadDb();
     const batch = db.batches.find((b) => b.id === req.params.id);
     if (!batch) {
@@ -782,7 +668,7 @@ async function startServer() {
   });
 
   // --- Reports & Exports ---
-  app.get('/api/reports/:id', requireAuth, (req: AuthedRequest, res) => {
+  app.get('/api/reports/:id', (req, res) => {
     const db = loadDb();
     const assessment = db.assessments.find((a) => a.id === req.params.id);
     if (!assessment) {
@@ -796,7 +682,7 @@ async function startServer() {
     appendActivity(db, {
       action: 'Report exported',
       detail: `${assessment.title} exported as ${format.toUpperCase()}.`,
-      actorName: req.auth?.email ?? 'User',
+      actorName: WORKSPACE_ACTOR.name,
       category: 'report',
     });
     saveDb(db);
@@ -894,12 +780,12 @@ async function startServer() {
   });
 
   // --- Settings ---
-  app.get('/api/settings', requireAuth, (_req, res) => {
+  app.get('/api/settings', (_req, res) => {
     const db = loadDb();
     res.json({ settings: db.settings });
   });
 
-  app.patch('/api/settings', requireAuth, requireRole('admin'), (req: AuthedRequest, res) => {
+  app.patch('/api/settings', (req, res) => {
     const parsed = updateSettingsSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid settings update.' });
@@ -922,8 +808,8 @@ async function startServer() {
 
     appendActivity(db, {
       action: 'Settings updated',
-      detail: 'Workspace configuration and priority scoring weights updated by administrator.',
-      actorName: req.auth?.email ?? 'Admin',
+      detail: 'Workspace configuration and priority scoring weights updated.',
+      actorName: WORKSPACE_ACTOR.name,
       category: 'settings',
     });
     saveDb(db);

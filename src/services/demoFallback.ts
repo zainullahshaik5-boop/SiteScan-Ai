@@ -405,9 +405,6 @@ export const demoFallback = {
     const idx = localAssessments.findIndex((a) => a.id === id);
     if (idx === -1) throw new Error('Assessment not found.');
     const target = localAssessments[idx];
-    if (activeLocalUser?.role !== 'admin' && target.createdBy !== activeLocalUser?.id) {
-      throw new Error('You can only delete assessments you created.');
-    }
     localAssessments.splice(idx, 1);
     logLocal('Assessment deleted', `${target.title} removed in Demo Mode.`, 'assessment');
     return { ok: true };
@@ -680,9 +677,6 @@ export const demoFallback = {
 
   getSettings: () => ({ settings: { ...localSettings } }),
   updateSettings: (payload: Partial<SystemSettings>) => {
-    if (activeLocalUser?.role !== 'admin') {
-      throw new Error('Administrator privileges are required for this action.');
-    }
     localSettings = {
       ...localSettings,
       ...payload,

@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { AppShell } from './layouts/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { IntroSequence, shouldPlayIntro } from './components/IntroSequence';
-import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { NewAssessmentPage } from './pages/NewAssessmentPage';
 import { DamageAnalysisPage } from './pages/DamageAnalysisPage';
@@ -19,113 +18,97 @@ import { ModelPerformancePage } from './pages/ModelPerformancePage';
 import { MethodologyPage } from './pages/MethodologyPage';
 import { SettingsPage } from './pages/SettingsPage';
 
-function ProtectedShell({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, authReady } = useAuth();
-  const location = useLocation();
-  if (!authReady) {
-    return (
-      <div className="surface-canvas flex min-h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#36D6F5]/30 border-t-[#36D6F5]" />
-      </div>
-    );
-  }
-  if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: `${location.pathname}${location.search}` }} replace />;
-  }
-  return <AppShell>{children}</AppShell>;
-}
-
 function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
+      <Route path="/login" element={<Navigate to="/overview" replace />} />
       <Route path="/dashboard" element={<Navigate to="/overview" replace />} />
       <Route
         path="/overview"
         element={
-          <ProtectedShell>
+          <AppShell>
             <OverviewPage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route
         path="/assessments/new"
         element={
-          <ProtectedShell>
+          <AppShell>
             <NewAssessmentPage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route
         path="/analysis"
         element={
-          <ProtectedShell>
+          <AppShell>
             <DamageAnalysisPage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route
         path="/analysis/:id"
         element={
-          <ProtectedShell>
+          <AppShell>
             <DamageAnalysisPage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route
         path="/map"
         element={
-          <ProtectedShell>
+          <AppShell>
             <InteractiveMapPage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route
         path="/priority-zones"
         element={
-          <ProtectedShell>
+          <AppShell>
             <PriorityZonesPage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route
         path="/batches"
         element={
-          <ProtectedShell>
+          <AppShell>
             <BatchProcessingPage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route
         path="/reports"
         element={
-          <ProtectedShell>
+          <AppShell>
             <ReportsPage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route
         path="/model-performance"
         element={
-          <ProtectedShell>
+          <AppShell>
             <ModelPerformancePage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route
         path="/methodology"
         element={
-          <ProtectedShell>
+          <AppShell>
             <MethodologyPage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route
         path="/settings"
         element={
-          <ProtectedShell>
+          <AppShell>
             <SettingsPage />
-          </ProtectedShell>
+          </AppShell>
         }
       />
       <Route path="/" element={<Navigate to="/overview" replace />} />

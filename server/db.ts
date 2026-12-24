@@ -277,3 +277,22 @@ export function createUser(
   saveDb(db);
   return user;
 }
+
+export function createFederatedUser(
+  db: DatabaseSchema,
+  input: { name: string; email: string; role: UserRole; organization?: string }
+): StoredUser {
+  const user: StoredUser = {
+    id: `usr-${crypto.randomUUID().slice(0, 8)}`,
+    name: input.name.trim(),
+    email: input.email.trim().toLowerCase(),
+    role: input.role,
+    organization: input.organization?.trim() || 'Partner Response Unit',
+    createdAt: new Date().toISOString(),
+    // Sentinel lacks a ':' delimiter so password verification always returns false
+    passwordHash: 'firebase-oauth-only',
+  };
+  db.users.push(user);
+  saveDb(db);
+  return user;
+}

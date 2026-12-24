@@ -9,14 +9,10 @@ import type {
   PriorityZone,
   SampleImagePair,
   SystemSettings,
-  UserPublic,
 } from '../types/domain';
 import { demoFallback } from './demoFallback';
 
-let inMemoryToken: string | null = null;
-let onUnauthorizedHandler: (() => void) | null = null;
 let staticDemoMode = false;
-let firebaseSessionActive = false;
 const staticDemoListeners = new Set<(active: boolean) => void>();
 
 function enableStaticDemoMode(): void {
@@ -24,22 +20,6 @@ function enableStaticDemoMode(): void {
     staticDemoMode = true;
     staticDemoListeners.forEach((fn) => fn(true));
   }
-}
-
-export function setAuthToken(token: string | null): void {
-  inMemoryToken = token;
-}
-
-export function setFirebaseSessionActive(active: boolean): void {
-  firebaseSessionActive = active;
-}
-
-export function isFirebaseSessionActive(): boolean {
-  return firebaseSessionActive;
-}
-
-export function getAuthToken(): string | null {
-  return inMemoryToken;
 }
 
 export function isStaticDemoMode(): boolean {
@@ -51,10 +31,6 @@ export function subscribeStaticDemoMode(listener: (active: boolean) => void): ()
   return () => {
     staticDemoListeners.delete(listener);
   };
-}
-
-export function setUnauthorizedHandler(handler: (() => void) | null): void {
-  onUnauthorizedHandler = handler;
 }
 
 export class ApiError extends Error {
@@ -75,22 +51,57 @@ function apiUrl(path: string): string {
   return API_BASE ? `${API_BASE}${path}` : path;
 }
 
-function fallbackErrorStatus(path: string): number {
-  if (path.startsWith('/api/auth/login') || path.startsWith('/api/auth/me')) return 401;
-  return 400;
+function isHtmlText(text: string): boolean {
+  const trimmed = text.trimStart().toLowerCase();
+  return trimmed.startsWith('<!doctype') || trimmed.startsWith('<html') || trimmed.startsWith('<head') || trimmed.startsWith('<');
 }
 
+/**
+ * Static SPA hosts (Netlify/Vercel/Cloudflare Pages) often rewrite /api/* to index.html
+ * with HTTP 200 (text/html) or HTTP 404 (text/html). Detect those before calling JSON.parse().
+ */
 async function isMissingBackendResponse(res: Response): Promise<boolean> {
-  if (res.status !== 404 && res.status !== 405) return false;
   const ct = (res.headers.get('content-type') || '').toLowerCase();
-  if (!ct.includes('application/json')) return true;
-  // Also recognize Vite/Vercel generic JSON 404 that lacks our Express API shape
-  try {
-    const clone = res.clone();
-    const data = (await clone.json()) as { error?: unknown };
-    return typeof data?.error !== 'string';
-  } catch {
+
+  // Any HTML response on an /api/* endpoint means an SPA fallback answered instead of an API server.
+  if (ct.includes('text/html') || ct.includes('application/xhtml+xml')) {
     return true;
+  }
+
+  // Generic 404/405 without our Express JSON error shape also indicates no mounted backend.
+  if (res.status === 404 || res.status === 405) {
+    if (!ct.includes('application/json')) return true;
+    try {
+      const clone = res.clone();
+      const data = (await clone.json()) as { error?: unknown };
+      return typeof data?.error !== 'string';
+    } catch {
+      return true;
+    }
+  }
+
+  // If Content-Type is missing/unexpected on a 2xx response, peek safely for HTML markup.
+  if (res.ok && !ct.includes('application/json')) {
+    try {
+      const text = await res.clone().text();
+      if (!text.trim() || isHtmlText(text)) return true;
+    } catch {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+async function runFallback<T>(fallback: () => T | Promise<T>): Promise<T> {
+  enableStaticDemoMode();
+  try {
+    return await fallback();
+  } catch (err) {
+    throw new ApiError(
+      err instanceof Error ? err.message : 'Workspace action failed.',
+      400
+    );
   }
 }
 
@@ -99,118 +110,70 @@ async function request<T>(
   options: RequestInit = {},
   fallback?: () => T | Promise<T>
 ): Promise<T> {
-  const isAuthEndpoint = path.startsWith('/api/auth/');
-
-  // Never short-circuit real auth login/register into local storage; always hit the backend first.
-  if (!isAuthEndpoint && (staticDemoMode || firebaseSessionActive) && fallback) {
-    try {
-      return await fallback();
-    } catch (err) {
-      throw new ApiError(
-        err instanceof Error ? err.message : 'Workspace action failed.',
-        fallbackErrorStatus(path)
-      );
-    }
+  if (staticDemoMode && fallback && path !== '/api/health') {
+    return runFallback(fallback);
   }
 
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (inMemoryToken) {
-    headers.set('Authorization', `Bearer ${inMemoryToken}`);
-  }
+  headers.set('Accept', 'application/json');
 
   let res: Response;
   try {
     res = await fetch(apiUrl(path), { ...options, headers });
   } catch {
     if (fallback) {
-      enableStaticDemoMode();
-      try {
-        return await fallback();
-      } catch (err) {
-        throw new ApiError(
-          err instanceof Error ? err.message : 'Unable to reach API.',
-          fallbackErrorStatus(path)
-        );
-      }
+      return runFallback(fallback);
     }
     throw new ApiError('Unable to reach server API.', 503);
   }
 
   if (fallback && (await isMissingBackendResponse(res))) {
-    enableStaticDemoMode();
-    try {
-      return await fallback();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Authentication failed.';
-      const status =
-        path.startsWith('/api/auth/register') && msg.toLowerCase().includes('exists')
-          ? 409
-          : fallbackErrorStatus(path);
-      throw new ApiError(msg, status);
-    }
+    return runFallback(fallback);
   }
 
-  if (
-    res.status === 401 &&
-    !path.startsWith('/api/auth/login') &&
-    !path.startsWith('/api/auth/register')
-  ) {
-    inMemoryToken = null;
-    if (onUnauthorizedHandler) onUnauthorizedHandler();
+  const rawText = await res.text();
+
+  // Extra guard: if a proxy/host returned HTML body with a JSON Content-Type header
+  if (fallback && isHtmlText(rawText)) {
+    return runFallback(fallback);
   }
 
   if (!res.ok) {
     let errorMsg = `Request failed (${res.status})`;
     try {
-      const data = (await res.json()) as { error?: string };
+      const data = JSON.parse(rawText) as { error?: string };
       if (data?.error) errorMsg = data.error;
     } catch {
-      // Keep clear status-specific fallback
       if (res.status === 404) {
-        errorMsg = 'Backend authentication endpoint was not found (404). Verify the API server is running.';
+        errorMsg = 'Backend endpoint was not found (404). Verify the API server is running.';
       }
     }
     throw new ApiError(errorMsg, res.status);
   }
 
-  if (staticDemoMode && !isAuthEndpoint) {
-    // non-auth already returned fallback above when staticDemoMode is true
-  } else if (staticDemoMode && res.ok) {
+  let parsed: T;
+  try {
+    parsed = JSON.parse(rawText) as T;
+  } catch {
+    if (fallback) {
+      return runFallback(fallback);
+    }
+    throw new ApiError('Server returned an invalid JSON response.', 502);
+  }
+
+  if (staticDemoMode && path === '/api/health') {
     staticDemoMode = false;
     staticDemoListeners.forEach((fn) => fn(false));
   }
 
-  return (await res.json()) as T;
+  return parsed;
 }
 
 export const api = {
   health: () => request<HealthStatus>('/api/health', {}, () => demoFallback.health()),
-  authConfig: () =>
-    request<{ allowRegistration: boolean }>('/api/auth/config', {}, () => demoFallback.authConfig()),
-  login: (email: string, password: string) =>
-    request<{ token: string; expiresAt: number; user: UserPublic }>(
-      '/api/auth/login',
-      {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      },
-      () => demoFallback.login(email, password)
-    ),
-  register: (payload: { name: string; email: string; password: string; organization?: string }) =>
-    request<{ token: string; expiresAt: number; user: UserPublic }>(
-      '/api/auth/register',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      },
-      () => demoFallback.register(payload)
-    ),
-  logout: () =>
-    request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }, () => demoFallback.logout()),
-  me: () => request<{ user: UserPublic }>('/api/auth/me', {}, () => demoFallback.me()),
 
   getSamples: () =>
     request<{ samples: SampleImagePair[] }>('/api/images/samples', {}, () =>
@@ -312,23 +275,20 @@ export const api = {
     ),
 
   downloadReport: async (id: string, format: 'json' | 'csv' | 'geojson') => {
-    if (staticDemoMode || firebaseSessionActive) {
+    if (staticDemoMode) {
       demoFallback.downloadReport(id, format);
       return;
     }
-    const headers = new Headers();
-    if (inMemoryToken) {
-      headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    }
     let res: Response;
     try {
-      res = await fetch(apiUrl(`/api/reports/${id}?format=${format}`), { headers });
+      res = await fetch(apiUrl(`/api/reports/${id}?format=${format}`));
     } catch {
       enableStaticDemoMode();
       demoFallback.downloadReport(id, format);
       return;
     }
-    if (await isMissingBackendResponse(res)) {
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('text/html') || (await isMissingBackendResponse(res))) {
       enableStaticDemoMode();
       demoFallback.downloadReport(id, format);
       return;
